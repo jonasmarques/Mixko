@@ -200,7 +200,15 @@ export interface ProfileDTO {
     verifiedBy?: string[];
     allowActivitySubscriptions?: string;
     germMessageMeUrl?: string;
+    germShowButtonTo?: string;
     status?: ActorStatusDTO | null;
+}
+
+export interface GermDeclarationDTO {
+    exists: boolean;
+    version?: string;
+    showButtonTo: string;
+    messageMeUrl: string;
 }
 
 export interface ProfileListDTO {
@@ -376,9 +384,16 @@ export interface ChatMessageDTO {
     replyToSenderDid?: string;
     replyToSenderHandle?: string;
     replyToSenderDisplayName?: string;
+    replyToDeleted?: boolean;
+    replyToBeforeJoin?: boolean;
     reactions?: ChatReactionDTO[];
     joinLinkCode?: string;
     joinLinkGroupName?: string;
+}
+
+export interface ChatMemberListDTO {
+    cursor: string;
+    members: ChatMemberDTO[] | null;
 }
 
 export interface ChatConvoDTO {
@@ -435,6 +450,7 @@ export interface SavedAccountDTO {
     did: string;
     handle: string;
     isActive: boolean;
+    authType?: string;
 }
 
 export interface AppPasswordDTO {
@@ -456,6 +472,31 @@ export interface AccountStatusDTO {
     importedBlobs: number;
 }
 
+export interface DraftImageEmbedDTO {
+    localPath: string;
+    alt?: string;
+}
+
+export interface DraftVideoCaptionDTO {
+    lang: string;
+    content: string;
+}
+
+export interface DraftVideoEmbedDTO {
+    localPath: string;
+    alt?: string;
+    captions?: DraftVideoCaptionDTO[];
+}
+
+export interface DraftExternalEmbedDTO {
+    uri: string;
+}
+
+export interface DraftRecordEmbedDTO {
+    uri: string;
+    cid: string;
+}
+
 export interface DraftDTO {
     id: string;
     text: string;
@@ -464,8 +505,71 @@ export interface DraftDTO {
     selfLabels?: string[];
     threadgateAllow?: string[];
     disableQuotes?: boolean;
+    deviceId?: string;
+    deviceName?: string;
+    images?: DraftImageEmbedDTO[];
+    gallery?: DraftImageEmbedDTO[];
+    videos?: DraftVideoEmbedDTO[];
+    externals?: DraftExternalEmbedDTO[];
+    records?: DraftRecordEmbedDTO[];
     createdAt: string;
     updatedAt: string;
+}
+
+export interface DraftInputDTO {
+    id?: string;
+    posts: string[];
+    langs?: string[];
+    selfLabels?: string[];
+    threadgateAllow?: string[];
+    disableQuotes?: boolean;
+    deviceId?: string;
+    deviceName?: string;
+    images?: DraftImageEmbedDTO[];
+    videos?: DraftVideoEmbedDTO[];
+    externals?: DraftExternalEmbedDTO[];
+    records?: DraftRecordEmbedDTO[];
+}
+
+export interface VideoCaptionInputDTO {
+    path: string;
+    lang: string;
+}
+
+export interface VideoUploadStatusDTO {
+    jobId: string;
+    state: string;
+    partCount: number;
+    partSizeBytes: number;
+    receivedParts?: number[];
+    expiresAt?: string;
+    failureReason?: string;
+    completedJobId?: string;
+}
+
+export interface CreatePostInputDTO {
+    text: string;
+    replyToUri?: string;
+    replyToCid?: string;
+    rootUri?: string;
+    rootCid?: string;
+    quoteUri?: string;
+    quoteCid?: string;
+    imagePaths?: string[];
+    altTexts?: string[];
+    videoPath?: string;
+    videoAlt?: string;
+    videoPresentation?: string;
+    videoWidth?: number;
+    videoHeight?: number;
+    captions?: VideoCaptionInputDTO[];
+    linkUrl?: string;
+    language?: string;
+    threadgate?: string;
+    disableQuotes?: boolean;
+    gifUrl?: string;
+    listUris?: string[];
+    selfLabels?: string[];
 }
 
 export interface DraftListDTO {
@@ -562,6 +666,47 @@ export interface PreferencesDTO {
     defaultThreadgateRules?: string[];
     interests?: string[];
     hideVerificationBadges?: boolean;
+    birthDate?: string;
+    declaredAgeOver13?: boolean;
+    declaredAgeOver16?: boolean;
+    declaredAgeOver18?: boolean;
+    liveEventHideAllFeeds?: boolean;
+    liveEventHiddenFeedIds?: string[];
+}
+
+export interface TrendingTopicDTO {
+    topic: string;
+    displayName: string;
+    description: string;
+    link: string;
+}
+
+export interface TrendingTopicsDTO {
+    topics: TrendingTopicDTO[] | null;
+    suggested: TrendingTopicDTO[] | null;
+}
+
+export interface TaggedSuggestionDTO {
+    tag: string;
+    subjectType: string;
+    subject: string;
+}
+
+export interface ContactSyncStatusDTO {
+    synced: boolean;
+    syncedAt?: string;
+    matchesCount: number;
+}
+
+export interface AgeAssuranceConfigRegionDTO {
+    countryCode: string;
+    regionCode?: string;
+    minAccessAge: number;
+    platforms?: string[];
+}
+
+export interface AgeAssuranceConfigDTO {
+    regions: AgeAssuranceConfigRegionDTO[] | null;
 }
 
 export interface ChatDeclarationDTO {
@@ -608,6 +753,70 @@ export interface ModerationInboxItemDTO {
 export interface ModerationInboxListDTO {
     items: ModerationInboxItemDTO[] | null;
     cursor: string;
+}
+
+export interface ServerDescriptionDTO {
+    did: string;
+    availableUserDomains: string[] | null;
+    inviteCodeRequired: boolean;
+    phoneVerificationRequired: boolean;
+    privacyPolicyUrl?: string;
+    termsOfServiceUrl?: string;
+    contactEmail?: string;
+    blobUploadLimit?: number;
+}
+
+export interface HandleAvailabilityDTO {
+    handle: string;
+    available: boolean;
+    suggestions?: string[];
+}
+
+export interface CreateAccountInputDTO {
+    pdsHost: string;
+    handle: string;
+    email: string;
+    password: string;
+    inviteCode?: string;
+    verificationCode?: string;
+    verificationPhone?: string;
+    recoveryKey?: string;
+    remember: boolean;
+}
+
+export interface IdentityInfoDTO {
+    did: string;
+    handle: string;
+    pds?: string;
+}
+
+export interface PDSMigrationStatusDTO {
+    accountStatus: AccountStatusDTO | null;
+    missingBlobCount: number;
+    missingBlobCids?: string[];
+    totalBlobs: number;
+}
+
+export interface PDSMigrationInputDTO {
+    targetPds: string;
+    handle: string;
+    email: string;
+    password: string;
+    inviteCode?: string;
+    plcToken: string;
+    deactivateSource: boolean;
+}
+
+export interface PDSMigrationResultDTO {
+    targetPds: string;
+    did: string;
+    handle: string;
+    importedRepoBytes: number;
+    transferredBlobs: number;
+    failedBlobs: number;
+    plcSubmitted: boolean;
+    targetActivated: boolean;
+    sourceDeactivated: boolean;
 }
 
 

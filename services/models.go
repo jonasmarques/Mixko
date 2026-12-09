@@ -363,7 +363,15 @@ type ProfileDTO struct {
 	VerifiedBy                         []string                 `json:"verifiedBy,omitempty"`
 	AllowActivitySubscriptions         string                   `json:"allowActivitySubscriptions,omitempty"`
 	GermMessageMeURL                   string                   `json:"germMessageMeUrl,omitempty"`
+	GermShowButtonTo                   string                   `json:"germShowButtonTo,omitempty"`
 	Status                             *ActorStatusDTO          `json:"status,omitempty"`
+}
+
+type GermDeclarationDTO struct {
+	Exists       bool   `json:"exists"`
+	Version      string `json:"version,omitempty"`
+	ShowButtonTo string `json:"showButtonTo"`
+	MessageMeURL string `json:"messageMeUrl"`
 }
 
 type ProfileListDTO struct {
@@ -478,9 +486,16 @@ type ChatMessageDTO struct {
 	ReplyToSenderDID         string            `json:"replyToSenderDid,omitempty"`
 	ReplyToSenderHandle      string            `json:"replyToSenderHandle,omitempty"`
 	ReplyToSenderDisplayName string            `json:"replyToSenderDisplayName,omitempty"`
+	ReplyToDeleted           bool              `json:"replyToDeleted,omitempty"`
+	ReplyToBeforeJoin        bool              `json:"replyToBeforeJoin,omitempty"`
 	Reactions                []ChatReactionDTO `json:"reactions,omitempty"`
 	JoinLinkCode             string            `json:"joinLinkCode,omitempty"`
 	JoinLinkGroupName        string            `json:"joinLinkGroupName,omitempty"`
+}
+
+type ChatMemberListDTO struct {
+	Cursor  string          `json:"cursor"`
+	Members []ChatMemberDTO `json:"members"`
 }
 
 type ChatMessagesDTO struct {
@@ -519,6 +534,47 @@ type PreferencesDTO struct {
 	DefaultDisableQuotes     bool               `json:"defaultDisableQuotes"`
 	Interests                []string           `json:"interests"`
 	HideVerificationBadges   bool               `json:"hideVerificationBadges"`
+	BirthDate                string             `json:"birthDate,omitempty"`
+	DeclaredAgeOver13        *bool              `json:"declaredAgeOver13,omitempty"`
+	DeclaredAgeOver16        *bool              `json:"declaredAgeOver16,omitempty"`
+	DeclaredAgeOver18        *bool              `json:"declaredAgeOver18,omitempty"`
+	LiveEventHideAllFeeds    bool               `json:"liveEventHideAllFeeds"`
+	LiveEventHiddenFeedIds   []string           `json:"liveEventHiddenFeedIds,omitempty"`
+}
+
+type TrendingTopicDTO struct {
+	Topic       string `json:"topic"`
+	DisplayName string `json:"displayName"`
+	Description string `json:"description"`
+	Link        string `json:"link"`
+}
+
+type TrendingTopicsDTO struct {
+	Topics    []*TrendingTopicDTO `json:"topics"`
+	Suggested []*TrendingTopicDTO `json:"suggested"`
+}
+
+type TaggedSuggestionDTO struct {
+	Tag         string `json:"tag"`
+	SubjectType string `json:"subjectType"`
+	Subject     string `json:"subject"`
+}
+
+type ContactSyncStatusDTO struct {
+	Synced       bool   `json:"synced"`
+	SyncedAt     string `json:"syncedAt,omitempty"`
+	MatchesCount int64  `json:"matchesCount"`
+}
+
+type AgeAssuranceConfigRegionDTO struct {
+	CountryCode  string   `json:"countryCode"`
+	RegionCode   string   `json:"regionCode,omitempty"`
+	MinAccessAge int64    `json:"minAccessAge"`
+	Platforms    []string `json:"platforms,omitempty"`
+}
+
+type AgeAssuranceConfigDTO struct {
+	Regions []*AgeAssuranceConfigRegionDTO `json:"regions"`
 }
 
 func ParseFeedPost(record interface{}) string {
@@ -954,6 +1010,7 @@ type SavedAccountDTO struct {
 	DID      string `json:"did"`
 	Handle   string `json:"handle"`
 	IsActive bool   `json:"isActive"`
+	AuthType string `json:"authType,omitempty"`
 }
 
 type AppPasswordDTO struct {
@@ -975,16 +1032,104 @@ type AccountStatusDTO struct {
 	ImportedBlobs      int64  `json:"importedBlobs"`
 }
 
+type DraftImageEmbedDTO struct {
+	LocalPath string `json:"localPath"`
+	Alt       string `json:"alt,omitempty"`
+}
+
+type DraftVideoCaptionDTO struct {
+	Lang    string `json:"lang"`
+	Content string `json:"content"`
+}
+
+type DraftVideoEmbedDTO struct {
+	LocalPath string                 `json:"localPath"`
+	Alt       string                 `json:"alt,omitempty"`
+	Captions  []DraftVideoCaptionDTO `json:"captions,omitempty"`
+}
+
+type DraftExternalEmbedDTO struct {
+	URI string `json:"uri"`
+}
+
+type DraftRecordEmbedDTO struct {
+	URI string `json:"uri"`
+	CID string `json:"cid"`
+}
+
 type DraftDTO struct {
-	ID              string   `json:"id"`
-	Text            string   `json:"text"`
-	Posts           []string `json:"posts,omitempty"`
-	Langs           []string `json:"langs,omitempty"`
-	SelfLabels      []string `json:"selfLabels,omitempty"`
-	ThreadgateAllow []string `json:"threadgateAllow,omitempty"`
-	DisableQuotes   bool     `json:"disableQuotes,omitempty"`
-	CreatedAt       string   `json:"createdAt"`
-	UpdatedAt       string   `json:"updatedAt"`
+	ID              string                  `json:"id"`
+	Text            string                  `json:"text"`
+	Posts           []string                `json:"posts,omitempty"`
+	Langs           []string                `json:"langs,omitempty"`
+	SelfLabels      []string                `json:"selfLabels,omitempty"`
+	ThreadgateAllow []string                `json:"threadgateAllow,omitempty"`
+	DisableQuotes   bool                    `json:"disableQuotes,omitempty"`
+	DeviceID        string                  `json:"deviceId,omitempty"`
+	DeviceName      string                  `json:"deviceName,omitempty"`
+	Images          []DraftImageEmbedDTO    `json:"images,omitempty"`
+	Gallery         []DraftImageEmbedDTO    `json:"gallery,omitempty"`
+	Videos          []DraftVideoEmbedDTO    `json:"videos,omitempty"`
+	Externals       []DraftExternalEmbedDTO `json:"externals,omitempty"`
+	Records         []DraftRecordEmbedDTO   `json:"records,omitempty"`
+	CreatedAt       string                  `json:"createdAt"`
+	UpdatedAt       string                  `json:"updatedAt"`
+}
+
+type DraftInputDTO struct {
+	ID              string                  `json:"id,omitempty"`
+	Posts           []string                `json:"posts"`
+	Langs           []string                `json:"langs,omitempty"`
+	SelfLabels      []string                `json:"selfLabels,omitempty"`
+	ThreadgateAllow []string                `json:"threadgateAllow,omitempty"`
+	DisableQuotes   bool                    `json:"disableQuotes,omitempty"`
+	DeviceID        string                  `json:"deviceId,omitempty"`
+	DeviceName      string                  `json:"deviceName,omitempty"`
+	Images          []DraftImageEmbedDTO    `json:"images,omitempty"`
+	Videos          []DraftVideoEmbedDTO    `json:"videos,omitempty"`
+	Externals       []DraftExternalEmbedDTO `json:"externals,omitempty"`
+	Records         []DraftRecordEmbedDTO   `json:"records,omitempty"`
+}
+
+type VideoCaptionInputDTO struct {
+	Path string `json:"path"`
+	Lang string `json:"lang"`
+}
+
+type VideoUploadStatusDTO struct {
+	JobID          string  `json:"jobId"`
+	State          string  `json:"state"`
+	PartCount      int64   `json:"partCount"`
+	PartSizeBytes  int64   `json:"partSizeBytes"`
+	ReceivedParts  []int64 `json:"receivedParts,omitempty"`
+	ExpiresAt      string  `json:"expiresAt,omitempty"`
+	FailureReason  string  `json:"failureReason,omitempty"`
+	CompletedJobID string  `json:"completedJobId,omitempty"`
+}
+
+type CreatePostInputDTO struct {
+	Text              string                 `json:"text"`
+	ReplyToURI        string                 `json:"replyToUri,omitempty"`
+	ReplyToCID        string                 `json:"replyToCid,omitempty"`
+	RootURI           string                 `json:"rootUri,omitempty"`
+	RootCID           string                 `json:"rootCid,omitempty"`
+	QuoteURI          string                 `json:"quoteUri,omitempty"`
+	QuoteCID          string                 `json:"quoteCid,omitempty"`
+	ImagePaths        []string               `json:"imagePaths,omitempty"`
+	AltTexts          []string               `json:"altTexts,omitempty"`
+	VideoPath         string                 `json:"videoPath,omitempty"`
+	VideoAlt          string                 `json:"videoAlt,omitempty"`
+	VideoPresentation string                 `json:"videoPresentation,omitempty"`
+	VideoWidth        int64                  `json:"videoWidth,omitempty"`
+	VideoHeight       int64                  `json:"videoHeight,omitempty"`
+	Captions          []VideoCaptionInputDTO `json:"captions,omitempty"`
+	LinkURL           string                 `json:"linkUrl,omitempty"`
+	Language          string                 `json:"language,omitempty"`
+	Threadgate        string                 `json:"threadgate,omitempty"`
+	DisableQuotes     bool                   `json:"disableQuotes,omitempty"`
+	GifURL            string                 `json:"gifUrl,omitempty"`
+	ListURIs          []string               `json:"listUris,omitempty"`
+	SelfLabels        []string               `json:"selfLabels,omitempty"`
 }
 
 type DraftListDTO struct {
@@ -1061,4 +1206,68 @@ type AgeAssuranceStateDTO struct {
 	Status          string `json:"status"`
 	Access          string `json:"access"`
 	LastInitiatedAt string `json:"lastInitiatedAt,omitempty"`
+}
+
+type ServerDescriptionDTO struct {
+	DID                       string   `json:"did"`
+	AvailableUserDomains      []string `json:"availableUserDomains"`
+	InviteCodeRequired        bool     `json:"inviteCodeRequired"`
+	PhoneVerificationRequired bool     `json:"phoneVerificationRequired"`
+	PrivacyPolicyURL          string   `json:"privacyPolicyUrl,omitempty"`
+	TermsOfServiceURL         string   `json:"termsOfServiceUrl,omitempty"`
+	ContactEmail              string   `json:"contactEmail,omitempty"`
+	BlobUploadLimit           int64    `json:"blobUploadLimit,omitempty"`
+}
+
+type HandleAvailabilityDTO struct {
+	Handle      string   `json:"handle"`
+	Available   bool     `json:"available"`
+	Suggestions []string `json:"suggestions,omitempty"`
+}
+
+type CreateAccountInputDTO struct {
+	PDSHost           string `json:"pdsHost"`
+	Handle            string `json:"handle"`
+	Email             string `json:"email"`
+	Password          string `json:"password"`
+	InviteCode        string `json:"inviteCode,omitempty"`
+	VerificationCode  string `json:"verificationCode,omitempty"`
+	VerificationPhone string `json:"verificationPhone,omitempty"`
+	RecoveryKey       string `json:"recoveryKey,omitempty"`
+	Remember          bool   `json:"remember"`
+}
+
+type IdentityInfoDTO struct {
+	DID    string `json:"did"`
+	Handle string `json:"handle"`
+	PDS    string `json:"pds,omitempty"`
+}
+
+type PDSMigrationStatusDTO struct {
+	AccountStatus    *AccountStatusDTO `json:"accountStatus"`
+	MissingBlobCount int               `json:"missingBlobCount"`
+	MissingBlobCIDs  []string          `json:"missingBlobCids,omitempty"`
+	TotalBlobs       int               `json:"totalBlobs"`
+}
+
+type PDSMigrationInputDTO struct {
+	TargetPDS        string `json:"targetPds"`
+	Handle           string `json:"handle"`
+	Email            string `json:"email"`
+	Password         string `json:"password"`
+	InviteCode       string `json:"inviteCode,omitempty"`
+	PLCToken         string `json:"plcToken"`
+	DeactivateSource bool   `json:"deactivateSource"`
+}
+
+type PDSMigrationResultDTO struct {
+	TargetPDS         string `json:"targetPds"`
+	DID               string `json:"did"`
+	Handle            string `json:"handle"`
+	ImportedRepoBytes int    `json:"importedRepoBytes"`
+	TransferredBlobs  int    `json:"transferredBlobs"`
+	FailedBlobs       int    `json:"failedBlobs"`
+	PLCSubmitted      bool   `json:"plcSubmitted"`
+	TargetActivated   bool   `json:"targetActivated"`
+	SourceDeactivated bool   `json:"sourceDeactivated"`
 }

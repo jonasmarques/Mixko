@@ -1,6 +1,7 @@
 package services
 
 import (
+	"encoding/json"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -470,6 +471,71 @@ func TestParsePostView2026FieldsAndBotLabel(t *testing.T) {
 	}
 	if dto.External == nil || dto.External.SourceTitle != "Example Publication" || dto.External.SourceURI != "https://example.com" {
 		t.Errorf("External = %+v, want source metadata populated", dto.External)
+	}
+}
+
+func TestThreadV2SortPreferenceFeedInteractionReqIdAndSearchV2Params(t *testing.T) {
+	var seenThreadSort string
+	var seenReqId string
+	var seenQueryLang string
+	var seenReplyParent string
+	var seenExcludeLang string
+
+	mgr := stubClient(t, func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		switch r.URL.Path {
+		case "/xrpc/app.bsky.actor.getPreferences":
+			w.Write([]byte(`{"preferences":[{"$type":"app.bsky.actor.defs#threadViewPref","sort":"most-likes"}]}`))
+		case "/xrpc/app.bsky.unspecced.getPostThreadV2":
+			seenThreadSort = r.URL.Query().Get("sort")
+			w.Write([]byte(`{"thread":[{"uri":"at://did:plc:me/app.bsky.feed.post/p1","depth":0,"value":{"$type":"app.bsky.unspecced.defs#threadItemPost","post":{"uri":"at://did:plc:me/app.bsky.feed.post/p1","cid":"c1","author":{"did":"did:plc:me","handle":"me.test"},"indexedAt":"2026-12-09T10:00:00Z","record":{"$type":"app.bsky.feed.post","text":"hello","createdAt":"2026-12-09T10:00:00Z"}}}}]}`))
+		case "/xrpc/app.bsky.feed.sendInteractions":
+			var body struct {
+				Interactions []struct {
+					ReqId string `json:"reqId"`
+				} `json:"interactions"`
+			}
+			_ = json.NewDecoder(r.Body).Decode(&body)
+			if len(body.Interactions) > 0 {
+				seenReqId = body.Interactions[0].ReqId
+			}
+			w.Write([]byte(`{}`))
+		case "/xrpc/app.bsky.feed.searchPostsV2":
+			seenQueryLang = r.URL.Query().Get("queryLanguage")
+			seenReplyParent = r.URL.Query().Get("replyParentUri")
+			seenExcludeLang = r.URL.Query().Get("excludeLanguages")
+			w.Write([]byte(`{"posts":[]}`))
+		default:
+			w.WriteHeader(http.StatusNotFound)
+		}
+	})
+
+	feedSvc := NewFeedService(mgr)
+	if _, err := feedSvc.GetPostThread("at://did:plc:me/app.bsky.feed.post/p1", 6); err != nil {
+		t.Fatalf("GetPostThread: %v", err)
+	}
+	if seenThreadSort != "top" {
+		t.Fatalf("seenThreadSort = %q, want top (mapped from most-likes)", seenThreadSort)
+	}
+
+	if err := feedSvc.SendFeedInteractionWithReq("at://did:plc:f/app.bsky.feed.generator/g1", "at://did:plc:me/app.bsky.feed.post/p1", "interactionLike", "ctx1", "req-99"); err != nil {
+		t.Fatalf("SendFeedInteractionWithReq: %v", err)
+	}
+	if seenReqId != "req-99" {
+		t.Fatalf("seenReqId = %q, want req-99", seenReqId)
+	}
+
+	searchSvc := NewSearchService(mgr)
+	if _, err := searchSvc.SearchPosts(&PostSearchFilter{
+		Query:            "atproto",
+		QueryLanguage:    "pt",
+		ReplyParentURI:   "at://did:plc:a/app.bsky.feed.post/root",
+		ExcludeLanguages: []string{"ja"},
+	}); err != nil {
+		t.Fatalf("SearchPosts: %v", err)
+	}
+	if seenQueryLang != "pt" || seenReplyParent != "at://did:plc:a/app.bsky.feed.post/root" || seenExcludeLang != "ja" {
+		t.Fatalf("unexpected searchV2 params: ql=%q rp=%q el=%q", seenQueryLang, seenReplyParent, seenExcludeLang)
 	}
 }
 

@@ -48,7 +48,9 @@ func (db *DB) migrate() error {
 			handle TEXT NOT NULL,
 			access_jwt TEXT NOT NULL,
 			refresh_jwt TEXT NOT NULL,
-			pds_host TEXT NOT NULL DEFAULT ''
+			pds_host TEXT NOT NULL DEFAULT '',
+			auth_type TEXT NOT NULL DEFAULT 'password',
+			oauth_session_id TEXT NOT NULL DEFAULT ''
 		);`,
 		`CREATE TABLE IF NOT EXISTS cache (
 			key TEXT PRIMARY KEY,
@@ -61,7 +63,21 @@ func (db *DB) migrate() error {
 			access_jwt TEXT NOT NULL,
 			refresh_jwt TEXT NOT NULL,
 			pds_host TEXT NOT NULL DEFAULT '',
-			is_active INTEGER NOT NULL DEFAULT 0
+			is_active INTEGER NOT NULL DEFAULT 0,
+			auth_type TEXT NOT NULL DEFAULT 'password',
+			oauth_session_id TEXT NOT NULL DEFAULT ''
+		);`,
+		`CREATE TABLE IF NOT EXISTS oauth_sessions (
+			did TEXT NOT NULL,
+			session_id TEXT NOT NULL,
+			data TEXT NOT NULL,
+			updated_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+			PRIMARY KEY (did, session_id)
+		);`,
+		`CREATE TABLE IF NOT EXISTS oauth_auth_requests (
+			state TEXT PRIMARY KEY,
+			data TEXT NOT NULL,
+			created_at DATETIME DEFAULT CURRENT_TIMESTAMP
 		);`,
 	}
 
@@ -71,15 +87,27 @@ func (db *DB) migrate() error {
 		}
 	}
 
-	// Databases created before PDS discovery existed lack this column. SQLite
-	// has no "ADD COLUMN IF NOT EXISTS", and re-adding it is the expected
-	// failure here, so the error is deliberately ignored.
 	_, _ = db.conn.Exec(`ALTER TABLE session_info ADD COLUMN pds_host TEXT NOT NULL DEFAULT ''`)
+	_, _ = db.conn.Exec(`ALTER TABLE session_info ADD COLUMN auth_type TEXT NOT NULL DEFAULT 'password'`)
+	_, _ = db.conn.Exec(`ALTER TABLE session_info ADD COLUMN oauth_session_id TEXT NOT NULL DEFAULT ''`)
+	_, _ = db.conn.Exec(`ALTER TABLE saved_accounts ADD COLUMN auth_type TEXT NOT NULL DEFAULT 'password'`)
+	_, _ = db.conn.Exec(`ALTER TABLE saved_accounts ADD COLUMN oauth_session_id TEXT NOT NULL DEFAULT ''`)
 
 	return nil
 }
 
 func (db *DB) SaveSession(did, handle, accessJwt, refreshJwt, pdsHost string) error {
+	return db.saveAccountSession(did, handle, accessJwt, refreshJwt, pdsHost, "password", "")
+}
+
+func (db *DB) SaveOAuthAccountSession(did, handle, pdsHost, sessionID string) error {
+	return db.saveAccountSession(did, handle, "", "", pdsHost, "oauth", sessionID)
+}
+
+func (db *DB) saveAccountSession(did, handle, accessJwt, refreshJwt, pdsHost, authType, oauthSessionID string) error {
+	if authType == "" {
+		authType = "password"
+	}
 	encAccess, err := db.cm.Encrypt(accessJwt)
 	if err != nil {
 		return fmt.Errorf("failed to encrypt access token: %w", err)
@@ -90,24 +118,24 @@ func (db *DB) SaveSession(did, handle, accessJwt, refreshJwt, pdsHost string) er
 	}
 
 	query := `
-		INSERT INTO session_info (id, did, handle, access_jwt, refresh_jwt, pds_host)
-		VALUES (1, ?, ?, ?, ?, ?)
+		INSERT INTO session_info (id, did, handle, access_jwt, refresh_jwt, pds_host, auth_type, oauth_session_id)
+		VALUES (1, ?, ?, ?, ?, ?, ?, ?)
 		ON CONFLICT(id) DO UPDATE SET
 			did=excluded.did,
 			handle=excluded.handle,
 			access_jwt=excluded.access_jwt,
 			refresh_jwt=excluded.refresh_jwt,
-			pds_host=excluded.pds_host;
+			pds_host=excluded.pds_host,
+			auth_type=excluded.auth_type,
+			oauth_session_id=excluded.oauth_session_id;
 	`
-	// One transaction: a failure half way would leave saved_accounts holding
-	// a refresh token that has already been spent.
 	tx, err := db.conn.Begin()
 	if err != nil {
 		return err
 	}
 	defer tx.Rollback()
 
-	if _, err = tx.Exec(query, did, handle, encAccess, encRefresh, pdsHost); err != nil {
+	if _, err = tx.Exec(query, did, handle, encAccess, encRefresh, pdsHost, authType, oauthSessionID); err != nil {
 		return err
 	}
 
@@ -115,42 +143,47 @@ func (db *DB) SaveSession(did, handle, accessJwt, refreshJwt, pdsHost string) er
 		return err
 	}
 	accQuery := `
-		INSERT INTO saved_accounts (did, handle, access_jwt, refresh_jwt, pds_host, is_active)
-		VALUES (?, ?, ?, ?, ?, 1)
+		INSERT INTO saved_accounts (did, handle, access_jwt, refresh_jwt, pds_host, is_active, auth_type, oauth_session_id)
+		VALUES (?, ?, ?, ?, ?, 1, ?, ?)
 		ON CONFLICT(did) DO UPDATE SET
 			handle=excluded.handle,
 			access_jwt=excluded.access_jwt,
 			refresh_jwt=excluded.refresh_jwt,
 			pds_host=excluded.pds_host,
-			is_active=1;
+			is_active=1,
+			auth_type=excluded.auth_type,
+			oauth_session_id=excluded.oauth_session_id;
 	`
-	if _, err = tx.Exec(accQuery, did, handle, encAccess, encRefresh, pdsHost); err != nil {
+	if _, err = tx.Exec(accQuery, did, handle, encAccess, encRefresh, pdsHost, authType, oauthSessionID); err != nil {
 		return err
 	}
 	return tx.Commit()
 }
 
-// Session is a stored login, as returned by GetSession.
 type Session struct {
-	DID        string
-	Handle     string
-	AccessJwt  string
-	RefreshJwt string
-	PDSHost    string
-	IsActive   bool
+	DID            string
+	Handle         string
+	AccessJwt      string
+	RefreshJwt     string
+	PDSHost        string
+	IsActive       bool
+	AuthType       string
+	OAuthSessionID string
 }
 
-// GetSession returns the saved session, or a zero Session when none exists.
 func (db *DB) GetSession() (Session, error) {
-	query := `SELECT did, handle, access_jwt, refresh_jwt, pds_host FROM session_info WHERE id = 1`
+	query := `SELECT did, handle, access_jwt, refresh_jwt, pds_host, auth_type, oauth_session_id FROM session_info WHERE id = 1`
 	var s Session
 	var rawAccess, rawRefresh string
-	err := db.conn.QueryRow(query).Scan(&s.DID, &s.Handle, &rawAccess, &rawRefresh, &s.PDSHost)
+	err := db.conn.QueryRow(query).Scan(&s.DID, &s.Handle, &rawAccess, &rawRefresh, &s.PDSHost, &s.AuthType, &s.OAuthSessionID)
 	if err == sql.ErrNoRows {
 		return Session{}, nil
 	}
 	if err != nil {
 		return Session{}, err
+	}
+	if s.AuthType == "" {
+		s.AuthType = "password"
 	}
 
 	s.AccessJwt, err = db.cm.Decrypt(rawAccess)
@@ -162,7 +195,7 @@ func (db *DB) GetSession() (Session, error) {
 		return Session{}, fmt.Errorf("failed to decrypt refresh token: %w", err)
 	}
 
-	if !strings.HasPrefix(rawAccess, encPrefix) || !strings.HasPrefix(rawRefresh, encPrefix) {
+	if s.AuthType == "password" && (!strings.HasPrefix(rawAccess, encPrefix) || !strings.HasPrefix(rawRefresh, encPrefix)) {
 		if saveErr := db.SaveSession(s.DID, s.Handle, s.AccessJwt, s.RefreshJwt, s.PDSHost); saveErr != nil {
 			fmt.Printf("warning: failed to re-encrypt legacy session: %v\n", saveErr)
 		}
@@ -174,7 +207,7 @@ func (db *DB) GetSession() (Session, error) {
 func (db *DB) GetSavedAccounts() ([]Session, error) {
 	activeSess, _ := db.GetSession()
 
-	rows, err := db.conn.Query(`SELECT did, handle, access_jwt, refresh_jwt, pds_host, is_active FROM saved_accounts ORDER BY is_active DESC, handle ASC`)
+	rows, err := db.conn.Query(`SELECT did, handle, access_jwt, refresh_jwt, pds_host, is_active, auth_type, oauth_session_id FROM saved_accounts ORDER BY is_active DESC, handle ASC`)
 	if err != nil {
 		return nil, err
 	}
@@ -186,8 +219,11 @@ func (db *DB) GetSavedAccounts() ([]Session, error) {
 		var s Session
 		var rawAccess, rawRefresh string
 		var activeInt int
-		if err := rows.Scan(&s.DID, &s.Handle, &rawAccess, &rawRefresh, &s.PDSHost, &activeInt); err != nil {
+		if err := rows.Scan(&s.DID, &s.Handle, &rawAccess, &rawRefresh, &s.PDSHost, &activeInt, &s.AuthType, &s.OAuthSessionID); err != nil {
 			continue
+		}
+		if s.AuthType == "" {
+			s.AuthType = "password"
 		}
 		accJwt, err1 := db.cm.Decrypt(rawAccess)
 		refJwt, err2 := db.cm.Decrypt(rawRefresh)
@@ -205,7 +241,7 @@ func (db *DB) GetSavedAccounts() ([]Session, error) {
 
 	if activeSess.DID != "" && !foundActive {
 		activeSess.IsActive = true
-		_ = db.SaveSession(activeSess.DID, activeSess.Handle, activeSess.AccessJwt, activeSess.RefreshJwt, activeSess.PDSHost)
+		_ = db.saveAccountSession(activeSess.DID, activeSess.Handle, activeSess.AccessJwt, activeSess.RefreshJwt, activeSess.PDSHost, activeSess.AuthType, activeSess.OAuthSessionID)
 		accounts = append([]Session{activeSess}, accounts...)
 	}
 
@@ -216,10 +252,13 @@ func (db *DB) SwitchAccount(did string) (Session, error) {
 	var s Session
 	var rawAccess, rawRefresh string
 	var activeInt int
-	err := db.conn.QueryRow(`SELECT did, handle, access_jwt, refresh_jwt, pds_host, is_active FROM saved_accounts WHERE did = ?`, did).
-		Scan(&s.DID, &s.Handle, &rawAccess, &rawRefresh, &s.PDSHost, &activeInt)
+	err := db.conn.QueryRow(`SELECT did, handle, access_jwt, refresh_jwt, pds_host, is_active, auth_type, oauth_session_id FROM saved_accounts WHERE did = ?`, did).
+		Scan(&s.DID, &s.Handle, &rawAccess, &rawRefresh, &s.PDSHost, &activeInt, &s.AuthType, &s.OAuthSessionID)
 	if err != nil {
 		return Session{}, err
+	}
+	if s.AuthType == "" {
+		s.AuthType = "password"
 	}
 	s.AccessJwt, err = db.cm.Decrypt(rawAccess)
 	if err != nil {
@@ -229,7 +268,7 @@ func (db *DB) SwitchAccount(did string) (Session, error) {
 	if err != nil {
 		return Session{}, err
 	}
-	if err := db.SaveSession(s.DID, s.Handle, s.AccessJwt, s.RefreshJwt, s.PDSHost); err != nil {
+	if err := db.saveAccountSession(s.DID, s.Handle, s.AccessJwt, s.RefreshJwt, s.PDSHost, s.AuthType, s.OAuthSessionID); err != nil {
 		return Session{}, err
 	}
 	s.IsActive = true
@@ -240,16 +279,77 @@ func (db *DB) RemoveSavedAccount(did string) error {
 	if _, err := db.conn.Exec(`DELETE FROM saved_accounts WHERE did = ?`, did); err != nil {
 		return err
 	}
+	_, _ = db.conn.Exec(`DELETE FROM oauth_sessions WHERE did = ?`, did)
 	activeSess, _ := db.GetSession()
 	if activeSess.DID == did {
 		accounts, _ := db.GetSavedAccounts()
 		if len(accounts) > 0 {
 			next := accounts[0]
-			return db.SaveSession(next.DID, next.Handle, next.AccessJwt, next.RefreshJwt, next.PDSHost)
+			return db.saveAccountSession(next.DID, next.Handle, next.AccessJwt, next.RefreshJwt, next.PDSHost, next.AuthType, next.OAuthSessionID)
 		}
 		return db.ClearSession()
 	}
 	return nil
+}
+
+func (db *DB) SaveOAuthSessionData(did, sessionID, payload string) error {
+	enc, err := db.cm.Encrypt(payload)
+	if err != nil {
+		return fmt.Errorf("failed to encrypt oauth session: %w", err)
+	}
+	_, err = db.conn.Exec(`
+		INSERT INTO oauth_sessions (did, session_id, data, updated_at)
+		VALUES (?, ?, ?, CURRENT_TIMESTAMP)
+		ON CONFLICT(did, session_id) DO UPDATE SET
+			data=excluded.data,
+			updated_at=CURRENT_TIMESTAMP;
+	`, did, sessionID, enc)
+	return err
+}
+
+func (db *DB) GetOAuthSessionData(did, sessionID string) (string, error) {
+	var raw string
+	err := db.conn.QueryRow(`SELECT data FROM oauth_sessions WHERE did = ? AND session_id = ?`, did, sessionID).Scan(&raw)
+	if err != nil {
+		return "", err
+	}
+	dec, err := db.cm.Decrypt(raw)
+	if err != nil {
+		return "", fmt.Errorf("failed to decrypt oauth session: %w", err)
+	}
+	return dec, nil
+}
+
+func (db *DB) DeleteOAuthSessionData(did, sessionID string) error {
+	_, err := db.conn.Exec(`DELETE FROM oauth_sessions WHERE did = ? AND session_id = ?`, did, sessionID)
+	return err
+}
+
+func (db *DB) SaveOAuthAuthRequest(state, payload string) error {
+	enc, err := db.cm.Encrypt(payload)
+	if err != nil {
+		return fmt.Errorf("failed to encrypt oauth auth request: %w", err)
+	}
+	_, err = db.conn.Exec(`INSERT INTO oauth_auth_requests (state, data) VALUES (?, ?)`, state, enc)
+	return err
+}
+
+func (db *DB) GetOAuthAuthRequest(state string) (string, error) {
+	var raw string
+	err := db.conn.QueryRow(`SELECT data FROM oauth_auth_requests WHERE state = ?`, state).Scan(&raw)
+	if err != nil {
+		return "", err
+	}
+	dec, err := db.cm.Decrypt(raw)
+	if err != nil {
+		return "", fmt.Errorf("failed to decrypt oauth auth request: %w", err)
+	}
+	return dec, nil
+}
+
+func (db *DB) DeleteOAuthAuthRequest(state string) error {
+	_, err := db.conn.Exec(`DELETE FROM oauth_auth_requests WHERE state = ?`, state)
+	return err
 }
 
 func (db *DB) ClearSession() error {

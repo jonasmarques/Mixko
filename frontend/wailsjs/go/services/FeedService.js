@@ -46,6 +46,10 @@ export function GetPostThreadOtherV2(arg1) {
   return window['go']['services']['FeedService']['GetPostThreadOtherV2'](arg1);
 }
 
+export function GetPostThreadSorted(arg1, arg2, arg3, arg4) {
+  return window['go']['services']['FeedService']['GetPostThreadSorted'](arg1, arg2, arg3, arg4);
+}
+
 export function GetPosts(arg1) {
   return window['go']['services']['FeedService']['GetPosts'](arg1);
 }
@@ -70,6 +74,10 @@ export function GetTimeline(arg1, arg2) {
   return window['go']['services']['FeedService']['GetTimeline'](arg1, arg2);
 }
 
+export function GetTrendingTopics(arg1) {
+  return window['go']['services']['FeedService']['GetTrendingTopics'](arg1);
+}
+
 export function GetTrends(arg1) {
   return window['go']['services']['FeedService']['GetTrends'](arg1);
 }
@@ -80,6 +88,10 @@ export function LikeFeedGenerator(arg1, arg2) {
 
 export function SendFeedInteraction(arg1, arg2, arg3, arg4) {
   return window['go']['services']['FeedService']['SendFeedInteraction'](arg1, arg2, arg3, arg4);
+}
+
+export function SendFeedInteractionWithReq(arg1, arg2, arg3, arg4, arg5) {
+  return window['go']['services']['FeedService']['SendFeedInteractionWithReq'](arg1, arg2, arg3, arg4, arg5);
 }
 
 export function UnlikeFeedGenerator(arg1) {

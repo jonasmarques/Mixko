@@ -1183,12 +1183,43 @@ func (s *FeedService) fetchParentChainFromPDS(ctx context.Context, c *xrpc.Clien
 	return chain
 }
 
+func mapThreadSortForV2(prefSort string) string {
+	switch strings.ToLower(strings.TrimSpace(prefSort)) {
+	case "oldest":
+		return "oldest"
+	case "top", "most-likes", "hotness":
+		return "top"
+	default:
+		return "newest"
+	}
+}
+
 func (s *FeedService) GetPostThread(uri string, depth int64) (*FeedDTO, error) {
+	return s.GetPostThreadSorted(uri, depth, "", 10)
+}
+
+func (s *FeedService) GetPostThreadSorted(uri string, depth int64, sortOverride string, branchingFactor int64) (*FeedDTO, error) {
+	if branchingFactor <= 0 || branchingFactor > 100 {
+		branchingFactor = 10
+	}
 	ctx, cancel := s.clientMgr.NewContext()
 	defer cancel()
 	var out *FeedDTO
 	err := s.clientMgr.WithClient(ctx, func(c *xrpc.Client) error {
-		if resV2, errV2 := bsky.UnspeccedGetPostThreadV2(ctx, c, true, uri, depth, 10, "newest"); errV2 == nil && resV2 != nil && len(resV2.Thread) > 0 {
+		sortMode := strings.TrimSpace(sortOverride)
+		if sortMode == "" {
+			if prefs, pErr := s.clientMgr.GetCachedPreferences(ctx, c); pErr == nil && prefs != nil {
+				for _, pref := range prefs.Preferences {
+					if pref.ActorDefs_ThreadViewPref != nil && pref.ActorDefs_ThreadViewPref.Sort != nil {
+						sortMode = *pref.ActorDefs_ThreadViewPref.Sort
+						break
+					}
+				}
+			}
+		}
+		v2Sort := mapThreadSortForV2(sortMode)
+
+		if resV2, errV2 := bsky.UnspeccedGetPostThreadV2(ctx, c, true, uri, depth, branchingFactor, v2Sort); errV2 == nil && resV2 != nil && len(resV2.Thread) > 0 {
 			var v2Posts []*PostDTO
 			var rootAuthor, rootAuthorName, rootURI string
 			for _, item := range resV2.Thread {
@@ -1738,6 +1769,54 @@ func (s *FeedService) GetTrends(limit int64) (*TrendListDTO, error) {
 	return out, nil
 }
 
+func (s *FeedService) GetTrendingTopics(limit int64) (*TrendingTopicsDTO, error) {
+	if limit <= 0 || limit > 25 {
+		limit = 14
+	}
+	ctx, cancel := s.clientMgr.NewContext()
+	defer cancel()
+	out := &TrendingTopicsDTO{
+		Topics:    []*TrendingTopicDTO{},
+		Suggested: []*TrendingTopicDTO{},
+	}
+	err := s.clientMgr.WithClient(ctx, func(c *xrpc.Client) error {
+		viewer := ""
+		if c.Auth != nil {
+			viewer = c.Auth.Did
+		}
+		res, err := bsky.UnspeccedGetTrendingTopics(ctx, c, limit, viewer)
+		if err != nil {
+			return err
+		}
+		if res != nil {
+			for _, t := range res.Topics {
+				if t == nil {
+					continue
+				}
+				out.Topics = append(out.Topics, &TrendingTopicDTO{
+					Topic:       t.Topic,
+					DisplayName: safeString(t.DisplayName),
+					Description: safeString(t.Description),
+					Link:        t.Link,
+				})
+			}
+			for _, t := range res.Suggested {
+				if t == nil {
+					continue
+				}
+				out.Suggested = append(out.Suggested, &TrendingTopicDTO{
+					Topic:       t.Topic,
+					DisplayName: safeString(t.DisplayName),
+					Description: safeString(t.Description),
+					Link:        t.Link,
+				})
+			}
+		}
+		return nil
+	})
+	return out, err
+}
+
 func (s *FeedService) GetActorLikes(actor string, cursor string, limit int64) (*FeedDTO, error) {
 	ctx, cancel := s.clientMgr.NewContext()
 	defer cancel()
@@ -2041,6 +2120,10 @@ func (s *FeedService) UnlikeFeedGenerator(likeUri string) error {
 }
 
 func (s *FeedService) SendFeedInteraction(feedUri, itemUri, event, feedContext string) error {
+	return s.SendFeedInteractionWithReq(feedUri, itemUri, event, feedContext, "")
+}
+
+func (s *FeedService) SendFeedInteractionWithReq(feedUri, itemUri, event, feedContext, reqId string) error {
 	ctx, cancel := s.clientMgr.NewContext()
 	defer cancel()
 	return s.clientMgr.WithClient(ctx, func(c *xrpc.Client) error {
@@ -2059,6 +2142,9 @@ func (s *FeedService) SendFeedInteraction(feedUri, itemUri, event, feedContext s
 		}
 		if feedContext != "" {
 			interaction.FeedContext = &feedContext
+		}
+		if reqId != "" {
+			interaction.ReqId = &reqId
 		}
 		_, err := bsky.FeedSendInteractions(ctx, c, &bsky.FeedSendInteractions_Input{
 			Feed:         &feedUri,

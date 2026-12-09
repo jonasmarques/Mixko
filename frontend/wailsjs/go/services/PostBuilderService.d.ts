@@ -10,6 +10,8 @@ export function CreateDraft(arg1:string,arg2:Array<string>,arg3:Array<string>,ar
 
 export function CreatePost(arg1:string,arg2:string,arg3:string,arg4:string,arg5:string,arg6:Array<string>,arg7:Array<string>,arg8:string,arg9:string,arg10:string,arg11:string,arg12:string,arg13:string,arg14:number,arg15:number,arg16:Array<string>,arg17:Array<string>,arg18:string,arg19:string):Promise<services.PostRefDTO>;
 
+export function CreatePostAdvanced(arg1:services.CreatePostInputDTO):Promise<services.PostRefDTO>;
+
 export function CreateThreadDraft(arg1:Array<string>,arg2:Array<string>,arg3:Array<string>,arg4:Array<string>,arg5:boolean):Promise<string>;
 
 export function DeleteDraft(arg1:string):Promise<void>;
@@ -26,6 +28,8 @@ export function GetDrafts(arg1:string):Promise<services.DraftListDTO>;
 
 export function GetVideoUploadLimits():Promise<services.VideoUploadLimitsDTO>;
 
+export function GetVideoUploadStatus(arg1:string):Promise<services.VideoUploadStatusDTO>;
+
 export function HideReply(arg1:string,arg2:string):Promise<void>;
 
 export function LikePost(arg1:string,arg2:string):Promise<string>;
@@ -35,6 +39,8 @@ export function QuotePost(arg1:string,arg2:string,arg3:string,arg4:Array<string>
 export function ReattachQuote(arg1:string,arg2:string):Promise<void>;
 
 export function Repost(arg1:string,arg2:string):Promise<string>;
+
+export function SaveDraftFull(arg1:services.DraftInputDTO):Promise<string>;
 
 export function TogglePostQuotes(arg1:string,arg2:boolean):Promise<void>;
 

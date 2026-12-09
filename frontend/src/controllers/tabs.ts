@@ -1,6 +1,7 @@
 import { DOM } from '../config/dom';
 import { state } from '../config/state';
-import { announcePolite } from '../utils/a11y';
+import { announcePolite, isWindowActive } from '../utils/a11y';
+import { bindContainerVideos, suspendContainerVideos } from '../components/post';
 import { loadTimeline } from './timeline';
 import { loadNotifications } from './notifications';
 import { loadProfile } from './profile';
@@ -55,13 +56,17 @@ export function switchTab(tabId: keyof typeof DOM.panels) {
       state.tabStates[state.currentTab].focusedIndex = state.focusedPostIndex;
   }
   
-  Object.values(DOM.panels).forEach(p => p.classList.add('hidden'));
+  Object.values(DOM.panels).forEach(p => {
+      suspendContainerVideos(p);
+      p.classList.add('hidden');
+  });
   Object.values(DOM.tabs).forEach(t => {
       t.setAttribute('aria-selected', 'false');
       t.classList.remove('active');
   });
 
   DOM.panels[tabId].classList.remove('hidden');
+  bindContainerVideos(DOM.panels[tabId]);
   DOM.tabs[tabId].setAttribute('aria-selected', 'true');
   DOM.tabs[tabId].classList.add('active');
   
@@ -87,11 +92,11 @@ export function switchTab(tabId: keyof typeof DOM.panels) {
       else if (tabId === 'settings') loadSettings();
   } else {
       announcePolite(i18n.t('tabs.tabItems', { tab: tabId, count: state.currentPosts.length.toString() }));
-      if (state.focusedPostIndex >= 0 && state.focusedPostIndex < state.currentPosts.length) {
+      if (isWindowActive() && state.focusedPostIndex >= 0 && state.focusedPostIndex < state.currentPosts.length) {
           state.currentPosts[state.focusedPostIndex].focus();
       }
   }
-  if (tabId === 'settings') {
+  if (tabId === 'settings' && isWindowActive()) {
       requestAnimationFrame(() => {
           const firstSetting = document.getElementById('lang-override-select') as HTMLElement | null;
           firstSetting?.focus();

@@ -22,6 +22,8 @@ export function DeleteList(arg1:string):Promise<void>;
 
 export function DeleteStarterPack(arg1:string):Promise<void>;
 
+export function DismissContactMatch(arg1:string):Promise<void>;
+
 export function EditList(arg1:string,arg2:string,arg3:string,arg4:string):Promise<void>;
 
 export function EditStarterPack(arg1:string,arg2:string,arg3:string,arg4:string,arg5:Array<string>):Promise<void>;
@@ -36,17 +38,25 @@ export function GetActorLists(arg1:string,arg2:string):Promise<services.ListResp
 
 export function GetActorStarterPacks(arg1:string,arg2:string):Promise<services.StarterPackResponseDTO>;
 
+export function GetActorSuggestions(arg1:string):Promise<services.ProfileListDTO>;
+
+export function GetAgeAssuranceConfig():Promise<services.AgeAssuranceConfigDTO>;
+
 export function GetAgeAssuranceState(arg1:string,arg2:string):Promise<services.AgeAssuranceStateDTO>;
 
 export function GetBlockedLists(arg1:string):Promise<services.ListResponseDTO>;
 
 export function GetContactMatches(arg1:string):Promise<services.ProfileListDTO>;
 
+export function GetContactSyncStatus():Promise<services.ContactSyncStatusDTO>;
+
 export function GetContentVisibilityDeclaration():Promise<boolean>;
 
 export function GetFollowers(arg1:string,arg2:string):Promise<services.ProfileListDTO>;
 
 export function GetFollows(arg1:string,arg2:string):Promise<services.ProfileListDTO>;
+
+export function GetGermDeclaration():Promise<services.GermDeclarationDTO>;
 
 export function GetKnownFollowers(arg1:string,arg2:string):Promise<services.ProfileListDTO>;
 
@@ -78,6 +88,12 @@ export function GetSubscribedLabelers():Promise<Array<services.LabelerDTO>>;
 
 export function GetSuggestedFollows():Promise<services.ProfileListDTO>;
 
+export function GetSuggestedStarterPacks(arg1:number):Promise<services.StarterPackResponseDTO>;
+
+export function GetSuggestedUsersForExplore(arg1:string,arg2:number):Promise<services.ProfileListDTO>;
+
+export function GetTaggedSuggestions():Promise<Array<services.TaggedSuggestionDTO>>;
+
 export function HidePostForMe(arg1:string):Promise<void>;
 
 export function ImportContacts(arg1:string,arg2:Array<string>):Promise<number>;
@@ -94,7 +110,11 @@ export function RemoveSelfLabel(arg1:string):Promise<void>;
 
 export function RemoveUserFromList(arg1:string):Promise<void>;
 
+export function RevokeAccountVerification(arg1:string):Promise<void>;
+
 export function SearchStarterPacks(arg1:string,arg2:string):Promise<services.StarterPackResponseDTO>;
+
+export function SendContactNotification(arg1:string,arg2:string):Promise<void>;
 
 export function SetActorStatus(arg1:string,arg2:string,arg3:string,arg4:string,arg5:number):Promise<void>;
 
@@ -130,11 +150,17 @@ export function UpdateContentVisibilityDeclaration(arg1:boolean):Promise<void>;
 
 export function UpdateFeedViewPrefs(arg1:boolean,arg2:boolean,arg3:boolean,arg4:boolean):Promise<void>;
 
+export function UpdateGermDeclaration(arg1:string,arg2:string):Promise<void>;
+
 export function UpdateHandle(arg1:string):Promise<void>;
 
 export function UpdateInterests(arg1:Array<string>):Promise<void>;
 
+export function UpdateLiveEventPreferences(arg1:boolean,arg2:Array<string>):Promise<void>;
+
 export function UpdateMutedWords(arg1:Array<string>):Promise<void>;
+
+export function UpdatePersonalDetails(arg1:string):Promise<void>;
 
 export function UpdatePostInteractionDefaults(arg1:Array<string>,arg2:boolean):Promise<void>;
 
@@ -151,5 +177,7 @@ export function UpdateVerificationPrefs(arg1:boolean):Promise<void>;
 export function UploadProfileAvatar(arg1:string):Promise<void>;
 
 export function UploadProfileBanner(arg1:string):Promise<void>;
+
+export function VerifyAccount(arg1:string,arg2:string,arg3:string):Promise<string>;
 
 export function VerifyPhone(arg1:string,arg2:string):Promise<string>;

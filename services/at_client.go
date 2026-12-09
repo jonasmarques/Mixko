@@ -14,6 +14,7 @@ import (
 
 	"github.com/bluesky-social/indigo/api/atproto"
 	"github.com/bluesky-social/indigo/api/bsky"
+	"github.com/bluesky-social/indigo/atproto/auth/oauth"
 	"github.com/bluesky-social/indigo/atproto/identity"
 	"github.com/bluesky-social/indigo/atproto/syntax"
 	"github.com/bluesky-social/indigo/xrpc"
@@ -56,9 +57,10 @@ const defaultCallTimeout = 20 * time.Second
 // ATClient owns the authenticated AT Protocol session: the xrpc client, the
 // token refresh cycle, and identity lookups.
 type ATClient struct {
-	mu     sync.RWMutex
-	client *xrpc.Client
-	db     *database.DB
+	mu           sync.RWMutex
+	client       *xrpc.Client
+	oauthSession *oauth.ClientSession
+	db           *database.DB
 
 	// appCtx is the Wails application context. Every derived request context
 	// is cancelled when the app shuts down.
@@ -152,8 +154,23 @@ func (c *ATClient) SetClient(client *xrpc.Client) {
 		client.Client = sharedHTTPClient
 	}
 	c.client = client
+	c.oauthSession = nil
 	c.mu.Unlock()
 	c.InvalidatePreferencesCache()
+}
+
+func (c *ATClient) SetOAuthClient(client *xrpc.Client, oauthSess *oauth.ClientSession) {
+	c.mu.Lock()
+	c.client = client
+	c.oauthSession = oauthSess
+	c.mu.Unlock()
+	c.InvalidatePreferencesCache()
+}
+
+func (c *ATClient) GetOAuthSession() *oauth.ClientSession {
+	c.mu.RLock()
+	defer c.mu.RUnlock()
+	return c.oauthSession
 }
 
 // SetPersist records whether the active session may be written to disk.
@@ -407,8 +424,16 @@ func (c *ATClient) RefreshSession(ctx context.Context) error {
 func (c *ATClient) doRefresh(ctx context.Context) error {
 	c.mu.RLock()
 	current := c.client
+	oauthSess := c.oauthSession
 	persist := c.persist
 	c.mu.RUnlock()
+
+	if oauthSess != nil {
+		if _, err := oauthSess.RefreshTokens(ctx); err != nil {
+			return fmt.Errorf("failed to refresh oauth session: %w", err)
+		}
+		return nil
+	}
 
 	if current == nil || current.Auth == nil {
 		return fmt.Errorf("no active session to refresh")

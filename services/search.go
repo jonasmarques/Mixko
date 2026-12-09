@@ -14,27 +14,34 @@ func NewSearchService(clientMgr *ATClient) *SearchService {
 }
 
 type PostSearchFilter struct {
-	Query           string
-	Author          string
-	Lang            string
-	Sort            string
-	Since           string
-	Until           string
-	Domain          string
-	Mentions        string
-	Tag             []string
-	URL             string
-	Cursor          string
-	AllTime         bool
-	Following       bool
-	HasMedia        bool
-	HasVideo        bool
-	ExcludeReplies  bool
-	RepliesOnly     bool
-	ExcludeAuthors  []string
-	ExcludeHashtags []string
-	ExcludeDomains  []string
-	ThreadRootURI   string
+	Query                 string
+	Author                string
+	Lang                  string
+	Sort                  string
+	Since                 string
+	Until                 string
+	Domain                string
+	Mentions              string
+	Tag                   []string
+	URL                   string
+	Cursor                string
+	AllTime               bool
+	Following             bool
+	HasMedia              bool
+	HasVideo              bool
+	ExcludeReplies        bool
+	RepliesOnly           bool
+	ExcludeAuthors        []string
+	ExcludeHashtags       []string
+	ExcludeDomains        []string
+	EmbeddedAtURIs        []string
+	ExcludeEmbeddedAtURIs []string
+	ExcludeLanguages      []string
+	ExcludeMentions       []string
+	ExcludeURLs           []string
+	QueryLanguage         string
+	ReplyParentURI        string
+	ThreadRootURI         string
 }
 
 func (s *SearchService) SearchPosts(filter *PostSearchFilter) (*SearchDTO, error) {
@@ -78,15 +85,15 @@ func (s *SearchService) SearchPosts(filter *PostSearchFilter) (*SearchDTO, error
 			authors,
 			filter.Cursor,
 			domains,
-			nil,
+			filter.EmbeddedAtURIs,
 			filter.ExcludeAuthors,
 			filter.ExcludeDomains,
-			nil,
+			filter.ExcludeEmbeddedAtURIs,
 			filter.ExcludeHashtags,
-			nil,
-			nil,
+			filter.ExcludeLanguages,
+			filter.ExcludeMentions,
 			filter.ExcludeReplies,
-			nil,
+			filter.ExcludeURLs,
 			filter.Following,
 			filter.HasMedia,
 			filter.HasVideo,
@@ -95,9 +102,9 @@ func (s *SearchService) SearchPosts(filter *PostSearchFilter) (*SearchDTO, error
 			50,
 			mentions,
 			filter.Query,
-			"",
+			filter.QueryLanguage,
 			filter.RepliesOnly,
-			"",
+			filter.ReplyParentURI,
 			filter.Since,
 			v2Sort,
 			filter.ThreadRootURI,

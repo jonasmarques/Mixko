@@ -215,6 +215,126 @@ func (s *PostBuilderService) CreatePost(text string, replyToUri, replyToCid stri
 	return out, err
 }
 
+func (s *PostBuilderService) CreatePostAdvanced(input *CreatePostInputDTO) (*PostRefDTO, error) {
+	if input == nil {
+		return nil, fmt.Errorf("post input is required")
+	}
+	if len(input.ImagePaths) != len(input.AltTexts) {
+		return nil, fmt.Errorf("length of imagePaths and altTexts must be identical")
+	}
+
+	ctx, cancel := s.clientMgr.NewContextTimeout(postWithMediaTimeout)
+	defer cancel()
+
+	var out *PostRefDTO
+	err := s.clientMgr.WithClient(ctx, func(c *xrpc.Client) error {
+		post := newFeedPost(ctx, c, input.Text, input.Language, input.SelfLabels)
+
+		if input.ReplyToURI != "" && input.ReplyToCID != "" {
+			rUri, rCid := input.RootURI, input.RootCID
+			if rUri == "" || rCid == "" {
+				rUri, rCid = s.resolveThreadRoot(ctx, c, input.ReplyToURI, input.ReplyToCID)
+			}
+			post.Reply = &bsky.FeedPost_ReplyRef{
+				Parent: &atproto.RepoStrongRef{Uri: input.ReplyToURI, Cid: input.ReplyToCID},
+				Root:   &atproto.RepoStrongRef{Uri: rUri, Cid: rCid},
+			}
+		}
+
+		images, gallery, videoInfo, err := s.uploadMediaAdvanced(
+			ctx, c,
+			input.ImagePaths, input.AltTexts,
+			input.VideoPath, input.VideoAlt, input.GifURL,
+			input.VideoWidth, input.VideoHeight,
+			input.VideoPresentation, input.Captions,
+		)
+		if err != nil {
+			return err
+		}
+		if videoInfo != nil && videoInfo.cleanup != nil {
+			defer videoInfo.cleanup()
+		}
+
+		if input.QuoteURI != "" && input.QuoteCID != "" {
+			recordEmbed := &bsky.EmbedRecord{
+				LexiconTypeID: "app.bsky.embed.record",
+				Record: &atproto.RepoStrongRef{
+					Uri: input.QuoteURI,
+					Cid: input.QuoteCID,
+				},
+			}
+			switch {
+			case images != nil:
+				post.Embed = &bsky.FeedPost_Embed{
+					EmbedRecordWithMedia: &bsky.EmbedRecordWithMedia{
+						LexiconTypeID: "app.bsky.embed.recordWithMedia",
+						Record:        recordEmbed,
+						Media:         &bsky.EmbedRecordWithMedia_Media{EmbedImages: images},
+					},
+				}
+			case gallery != nil:
+				post.Embed = &bsky.FeedPost_Embed{
+					EmbedRecordWithMedia: &bsky.EmbedRecordWithMedia{
+						LexiconTypeID: "app.bsky.embed.recordWithMedia",
+						Record:        recordEmbed,
+						Media:         &bsky.EmbedRecordWithMedia_Media{EmbedGallery: gallery},
+					},
+				}
+			case videoInfo != nil:
+				post.Embed = &bsky.FeedPost_Embed{
+					EmbedRecordWithMedia: &bsky.EmbedRecordWithMedia{
+						LexiconTypeID: "app.bsky.embed.recordWithMedia",
+						Record:        recordEmbed,
+						Media:         &bsky.EmbedRecordWithMedia_Media{EmbedVideo: videoInfo.embed},
+					},
+				}
+			default:
+				post.Embed = &bsky.FeedPost_Embed{EmbedRecord: recordEmbed}
+			}
+		} else {
+			switch {
+			case images != nil:
+				post.Embed = &bsky.FeedPost_Embed{EmbedImages: images}
+			case gallery != nil:
+				post.Embed = &bsky.FeedPost_Embed{EmbedGallery: gallery}
+			case videoInfo != nil:
+				post.Embed = &bsky.FeedPost_Embed{EmbedVideo: videoInfo.embed}
+			case input.LinkURL != "":
+				if preview, err := GenerateLinkPreview(ctx, c, input.LinkURL); err == nil {
+					post.Embed = &bsky.FeedPost_Embed{EmbedExternal: preview}
+				}
+			default:
+				for _, facet := range post.Facets {
+					for _, feat := range facet.Features {
+						if feat.RichtextFacet_Link != nil {
+							if preview, err := GenerateLinkPreview(ctx, c, feat.RichtextFacet_Link.Uri); err == nil {
+								post.Embed = &bsky.FeedPost_Embed{EmbedExternal: preview}
+							}
+							break
+						}
+					}
+					if post.Embed != nil {
+						break
+					}
+				}
+			}
+		}
+
+		tg := strings.TrimSpace(input.Threadgate)
+		if input.DisableQuotes && !strings.Contains(tg, "disable_quotes") {
+			if tg == "" || tg == "everyone" || tg == "everybody" {
+				tg = "disable_quotes"
+			} else {
+				tg = tg + ",disable_quotes"
+			}
+		}
+
+		out, err = s.publishPost(ctx, c, post, tg, input.ListURIs, videoInfo)
+		return err
+	})
+	return out, err
+}
+
 func newFeedPost(ctx context.Context, c *xrpc.Client, text, language string, selfLabels []string) *bsky.FeedPost {
 	post := &bsky.FeedPost{
 		LexiconTypeID: "app.bsky.feed.post",
@@ -244,6 +364,18 @@ func newFeedPost(ctx context.Context, c *xrpc.Client, text, language string, sel
 }
 
 func (s *PostBuilderService) uploadMedia(ctx context.Context, c *xrpc.Client, imagePaths, altTexts []string, videoPath, videoAlt, gifUrl string, videoWidth, videoHeight int64, captionPath, captionLang string) (*bsky.EmbedImages, *bsky.EmbedGallery, *uploadedVideo, error) {
+	var captions []VideoCaptionInputDTO
+	if captionPath != "" {
+		captions = append(captions, VideoCaptionInputDTO{Path: captionPath, Lang: captionLang})
+	}
+	presentation := ""
+	if gifUrl != "" {
+		presentation = "gif"
+	}
+	return s.uploadMediaAdvanced(ctx, c, imagePaths, altTexts, videoPath, videoAlt, gifUrl, videoWidth, videoHeight, presentation, captions)
+}
+
+func (s *PostBuilderService) uploadMediaAdvanced(ctx context.Context, c *xrpc.Client, imagePaths, altTexts []string, videoPath, videoAlt, gifUrl string, videoWidth, videoHeight int64, videoPresentation string, captions []VideoCaptionInputDTO) (*bsky.EmbedImages, *bsky.EmbedGallery, *uploadedVideo, error) {
 	if len(imagePaths) > 0 {
 		limit := len(imagePaths)
 		if limit > 10 {
@@ -255,15 +387,19 @@ func (s *PostBuilderService) uploadMedia(ctx context.Context, c *xrpc.Client, im
 				if altTexts[i] == "" {
 					return nil, nil, nil, codedErrorArg(ErrCodeAltTextRequiredImage, i+1)
 				}
-				blobRef, err := uploadBlob(ctx, c, imagePaths[i])
+				blobRef, aspectRatio, err := uploadImageBlobWithAspectRatio(ctx, c, imagePaths[i])
 				if err != nil {
 					return nil, nil, nil, fmt.Errorf("failed to upload image %d: %w", i+1, err)
+				}
+				if aspectRatio == nil {
+					aspectRatio = &bsky.EmbedDefs_AspectRatio{Width: 1, Height: 1}
 				}
 				items = append(items, &bsky.EmbedGallery_Items_Elem{
 					EmbedGallery_Image: &bsky.EmbedGallery_Image{
 						LexiconTypeID: "app.bsky.embed.gallery#image",
 						Alt:           altTexts[i],
 						Image:         blobRef,
+						AspectRatio:   aspectRatio,
 					},
 				})
 			}
@@ -275,11 +411,15 @@ func (s *PostBuilderService) uploadMedia(ctx context.Context, c *xrpc.Client, im
 			if altTexts[i] == "" {
 				return nil, nil, nil, codedErrorArg(ErrCodeAltTextRequiredImage, i+1)
 			}
-			blobRef, err := uploadBlob(ctx, c, imagePaths[i])
+			blobRef, aspectRatio, err := uploadImageBlobWithAspectRatio(ctx, c, imagePaths[i])
 			if err != nil {
 				return nil, nil, nil, fmt.Errorf("failed to upload image %d: %w", i+1, err)
 			}
-			images = append(images, &bsky.EmbedImages_Image{Alt: altTexts[i], Image: blobRef})
+			images = append(images, &bsky.EmbedImages_Image{
+				Alt:         altTexts[i],
+				Image:       blobRef,
+				AspectRatio: aspectRatio,
+			})
 		}
 		return &bsky.EmbedImages{LexiconTypeID: "app.bsky.embed.images", Images: images}, nil, nil, nil
 	}
@@ -327,14 +467,31 @@ func (s *PostBuilderService) uploadMedia(ctx context.Context, c *xrpc.Client, im
 	if gifUrl != "" {
 		presentation := "gif"
 		video.Presentation = &presentation
+	} else if videoPresentation == "gif" || videoPresentation == "default" {
+		pres := videoPresentation
+		video.Presentation = &pres
 	}
-	if captionPath != "" {
-		caption, err := uploadCaption(ctx, c, captionPath, captionLang)
-		if err != nil {
-			cleanup()
-			return nil, nil, nil, fmt.Errorf("failed to upload captions: %w", err)
+	if len(captions) > 0 {
+		capLimit := len(captions)
+		if capLimit > 20 {
+			capLimit = 20
 		}
-		video.Captions = []*bsky.EmbedVideo_Caption{caption}
+		var uploadedCaps []*bsky.EmbedVideo_Caption
+		for i := 0; i < capLimit; i++ {
+			capInput := captions[i]
+			if strings.TrimSpace(capInput.Path) == "" {
+				continue
+			}
+			caption, err := uploadCaption(ctx, c, capInput.Path, capInput.Lang)
+			if err != nil {
+				cleanup()
+				return nil, nil, nil, fmt.Errorf("failed to upload caption %d: %w", i+1, err)
+			}
+			uploadedCaps = append(uploadedCaps, caption)
+		}
+		if len(uploadedCaps) > 0 {
+			video.Captions = uploadedCaps
+		}
 	}
 	return nil, nil, &uploadedVideo{
 		embed:     video,
@@ -787,29 +944,37 @@ func (s *PostBuilderService) createThreadgate(ctx context.Context, c *xrpc.Clien
 	return putThreadgateRecord(ctx, c, rkey, postUri, nowISO8601(), allow, true, nil)
 }
 
-// uploadBlob uploads an image, shrinking it first to fit the 1 MB blob limit.
 func uploadBlob(ctx context.Context, c *xrpc.Client, path string) (*util.LexBlob, error) {
+	blobRef, _, err := uploadImageBlobWithAspectRatio(ctx, c, path)
+	return blobRef, err
+}
+
+func uploadImageBlobWithAspectRatio(ctx context.Context, c *xrpc.Client, path string) (*util.LexBlob, *bsky.EmbedDefs_AspectRatio, error) {
 	localPath, cleanup, err := ResolvePathOrDataURL(path)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	defer cleanup()
 
-	// Crop and Resize Image before upload
-	buf, err := CropAndResizeImage(localPath)
+	var aspectRatio *bsky.EmbedDefs_AspectRatio
+	buf, width, height, err := CropAndResizeImageWithDimensions(localPath)
 	if err != nil {
-		// Fallback to direct read if cropping fails (e.g. for videos or non-images)
-		file, err := os.Open(localPath)
-		if err != nil {
-			return nil, err
+		file, openErr := os.Open(localPath)
+		if openErr != nil {
+			return nil, nil, openErr
 		}
 		defer file.Close()
 		buf = file
+	} else if width > 0 && height > 0 {
+		aspectRatio = &bsky.EmbedDefs_AspectRatio{
+			Width:  int64(width),
+			Height: int64(height),
+		}
 	}
 
 	res, err := atproto.RepoUploadBlob(ctx, c, buf)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 
 	mimeType := "image/jpeg"
@@ -834,7 +999,7 @@ func uploadBlob(ctx context.Context, c *xrpc.Client, path string) (*util.LexBlob
 	}
 	res.Blob.MimeType = mimeType
 
-	return res.Blob, nil
+	return res.Blob, aspectRatio, nil
 }
 
 func detectVideoMimeType(filePath string) string {
@@ -1785,6 +1950,46 @@ func (s *PostBuilderService) GetVideoUploadLimits() (*VideoUploadLimitsDTO, erro
 	return out, err
 }
 
+func (s *PostBuilderService) GetVideoUploadStatus(jobId string) (*VideoUploadStatusDTO, error) {
+	if strings.TrimSpace(jobId) == "" {
+		return nil, fmt.Errorf("jobId is required")
+	}
+	ctx, cancel := s.clientMgr.NewContext()
+	defer cancel()
+	var out *VideoUploadStatusDTO
+	err := s.clientMgr.WithClient(ctx, func(c *xrpc.Client) error {
+		authOut, err := atproto.ServerGetServiceAuth(ctx, c, "did:web:video.bsky.app", 0, "app.bsky.video.getUploadStatus")
+		if err != nil {
+			return err
+		}
+		videoClient := &xrpc.Client{
+			Client: c.Client,
+			Host:   s.videoHost(),
+			Auth: &xrpc.AuthInfo{
+				AccessJwt: authOut.Token,
+				Did:       c.Auth.Did,
+				Handle:    c.Auth.Handle,
+			},
+		}
+		res, err := bsky.VideoGetUploadStatus(ctx, videoClient, strings.TrimSpace(jobId))
+		if err != nil {
+			return err
+		}
+		out = &VideoUploadStatusDTO{
+			JobID:          res.JobId,
+			State:          res.State,
+			PartCount:      res.PartCount,
+			PartSizeBytes:  res.PartSizeBytes,
+			ReceivedParts:  res.ReceivedParts,
+			ExpiresAt:      res.ExpiresAt,
+			FailureReason:  safeString(res.FailureReason),
+			CompletedJobID: safeString(res.CompletedJobId),
+		}
+		return nil
+	})
+	return out, err
+}
+
 const draftThreadSplitMarker = "\n---MIXKO_THREAD_SPLIT---\n"
 
 func buildDraftRecordFromPosts(posts []string, langs []string, selfLabels []string, threadgateAllow []string, disableQuotes bool) *bsky.DraftDefs_Draft {
@@ -1897,10 +2102,12 @@ func (s *PostBuilderService) GetDrafts(cursor string) (*DraftListDTO, error) {
 				continue
 			}
 			d := &DraftDTO{
-				ID:        dv.Id,
-				CreatedAt: dv.CreatedAt,
-				UpdatedAt: dv.UpdatedAt,
-				Langs:     dv.Draft.Langs,
+				ID:         dv.Id,
+				CreatedAt:  dv.CreatedAt,
+				UpdatedAt:  dv.UpdatedAt,
+				Langs:      dv.Draft.Langs,
+				DeviceID:   safeString(dv.Draft.DeviceId),
+				DeviceName: safeString(dv.Draft.DeviceName),
 			}
 			for i, p := range dv.Draft.Posts {
 				if p == nil {
@@ -1914,6 +2121,49 @@ func (s *PostBuilderService) GetDrafts(cursor string) (*DraftListDTO, error) {
 							if lv != nil && lv.Val != "" {
 								d.SelfLabels = append(d.SelfLabels, lv.Val)
 							}
+						}
+					}
+					for _, img := range p.EmbedImages {
+						if img != nil && img.LocalRef != nil {
+							d.Images = append(d.Images, DraftImageEmbedDTO{
+								LocalPath: img.LocalRef.Path,
+								Alt:       safeString(img.Alt),
+							})
+						}
+					}
+					if p.EmbedGallery != nil {
+						for _, elem := range p.EmbedGallery.Items {
+							if elem.DraftDefs_DraftEmbedImage != nil && elem.DraftDefs_DraftEmbedImage.LocalRef != nil {
+								d.Gallery = append(d.Gallery, DraftImageEmbedDTO{
+									LocalPath: elem.DraftDefs_DraftEmbedImage.LocalRef.Path,
+									Alt:       safeString(elem.DraftDefs_DraftEmbedImage.Alt),
+								})
+							}
+						}
+					}
+					for _, vid := range p.EmbedVideos {
+						if vid != nil && vid.LocalRef != nil {
+							var caps []DraftVideoCaptionDTO
+							for _, vc := range vid.Captions {
+								if vc != nil {
+									caps = append(caps, DraftVideoCaptionDTO{Lang: vc.Lang, Content: vc.Content})
+								}
+							}
+							d.Videos = append(d.Videos, DraftVideoEmbedDTO{
+								LocalPath: vid.LocalRef.Path,
+								Alt:       safeString(vid.Alt),
+								Captions:  caps,
+							})
+						}
+					}
+					for _, ext := range p.EmbedExternals {
+						if ext != nil && ext.Uri != "" {
+							d.Externals = append(d.Externals, DraftExternalEmbedDTO{URI: ext.Uri})
+						}
+					}
+					for _, rec := range p.EmbedRecords {
+						if rec != nil && rec.Record != nil {
+							d.Records = append(d.Records, DraftRecordEmbedDTO{URI: rec.Record.Uri, CID: rec.Record.Cid})
 						}
 					}
 				}
@@ -2020,4 +2270,120 @@ func (s *PostBuilderService) UpdateThreadDraft(id string, posts []string, langs 
 			},
 		})
 	})
+}
+
+func buildFullDraftRecord(input *DraftInputDTO) *bsky.DraftDefs_Draft {
+	draft := buildDraftRecordFromPosts(input.Posts, input.Langs, input.SelfLabels, input.ThreadgateAllow, input.DisableQuotes)
+	if trimmed := strings.TrimSpace(input.DeviceID); trimmed != "" {
+		draft.DeviceId = &trimmed
+	}
+	if trimmed := strings.TrimSpace(input.DeviceName); trimmed != "" {
+		draft.DeviceName = &trimmed
+	}
+	if len(draft.Posts) == 0 {
+		return draft
+	}
+	first := draft.Posts[0]
+
+	if len(input.Images) > 4 {
+		limit := len(input.Images)
+		if limit > 10 {
+			limit = 10
+		}
+		items := make([]bsky.DraftDefs_DraftEmbedGalleryItems_Elem, 0, limit)
+		for i := 0; i < limit; i++ {
+			img := input.Images[i]
+			if strings.TrimSpace(img.LocalPath) == "" {
+				continue
+			}
+			alt := img.Alt
+			items = append(items, bsky.DraftDefs_DraftEmbedGalleryItems_Elem{
+				DraftDefs_DraftEmbedImage: &bsky.DraftDefs_DraftEmbedImage{
+					LexiconTypeID: "app.bsky.draft.defs#draftEmbedImage",
+					Alt:           &alt,
+					LocalRef:      &bsky.DraftDefs_DraftEmbedLocalRef{Path: img.LocalPath},
+				},
+			})
+		}
+		if len(items) > 0 {
+			first.EmbedGallery = &bsky.DraftDefs_DraftEmbedGallery{Items: items}
+		}
+	} else if len(input.Images) > 0 {
+		for _, img := range input.Images {
+			if strings.TrimSpace(img.LocalPath) == "" {
+				continue
+			}
+			alt := img.Alt
+			first.EmbedImages = append(first.EmbedImages, &bsky.DraftDefs_DraftEmbedImage{
+				LexiconTypeID: "app.bsky.draft.defs#draftEmbedImage",
+				Alt:           &alt,
+				LocalRef:      &bsky.DraftDefs_DraftEmbedLocalRef{Path: img.LocalPath},
+			})
+		}
+	}
+
+	for _, vid := range input.Videos {
+		if strings.TrimSpace(vid.LocalPath) == "" {
+			continue
+		}
+		alt := vid.Alt
+		var caps []*bsky.DraftDefs_DraftEmbedCaption
+		for _, vc := range vid.Captions {
+			if strings.TrimSpace(vc.Lang) != "" && strings.TrimSpace(vc.Content) != "" {
+				caps = append(caps, &bsky.DraftDefs_DraftEmbedCaption{Lang: vc.Lang, Content: vc.Content})
+			}
+		}
+		first.EmbedVideos = append(first.EmbedVideos, &bsky.DraftDefs_DraftEmbedVideo{
+			Alt:      &alt,
+			Captions: caps,
+			LocalRef: &bsky.DraftDefs_DraftEmbedLocalRef{Path: vid.LocalPath},
+		})
+	}
+
+	for _, ext := range input.Externals {
+		if strings.TrimSpace(ext.URI) != "" {
+			first.EmbedExternals = append(first.EmbedExternals, &bsky.DraftDefs_DraftEmbedExternal{Uri: ext.URI})
+		}
+	}
+
+	for _, rec := range input.Records {
+		if strings.TrimSpace(rec.URI) != "" && strings.TrimSpace(rec.CID) != "" {
+			first.EmbedRecords = append(first.EmbedRecords, &bsky.DraftDefs_DraftEmbedRecord{
+				Record: &atproto.RepoStrongRef{Uri: rec.URI, Cid: rec.CID},
+			})
+		}
+	}
+
+	return draft
+}
+
+func (s *PostBuilderService) SaveDraftFull(input *DraftInputDTO) (string, error) {
+	if input == nil {
+		return "", fmt.Errorf("draft input is required")
+	}
+	ctx, cancel := s.clientMgr.NewContext()
+	defer cancel()
+	draftID := strings.TrimSpace(input.ID)
+	err := s.clientMgr.WithClient(ctx, func(c *xrpc.Client) error {
+		draft := buildFullDraftRecord(input)
+		if draftID != "" {
+			return bsky.DraftUpdateDraft(ctx, c, &bsky.DraftUpdateDraft_Input{
+				Draft: &bsky.DraftDefs_DraftWithId{
+					Id:    draftID,
+					Draft: draft,
+				},
+			})
+		}
+		res, err := bsky.DraftCreateDraft(ctx, c, &bsky.DraftCreateDraft_Input{
+			Draft: draft,
+		})
+		if err != nil {
+			return err
+		}
+		if res != nil {
+			draftID = res.Id
+		}
+		return nil
+	})
+	return draftID, err
 }

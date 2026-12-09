@@ -2,13 +2,20 @@ import { formatPostDate } from './format';
 import { state } from '../config/state';
 import { i18n } from './i18n';
 
+export function isWindowActive(): boolean {
+  if (typeof document === 'undefined') return false;
+  return !document.hidden && document.hasFocus();
+}
+
 export function announcePolite(message: string) {
-  const politeAnnouncer = document.getElementById('a11y-announcer') as HTMLDivElement;
+  if (!isWindowActive()) return;
+  const politeAnnouncer = document.getElementById('a11y-announcer') as HTMLDivElement | null;
   if (politeAnnouncer) politeAnnouncer.textContent = message;
 }
 
 export function announceAssertive(message: string) {
-  const assertiveAnnouncer = document.getElementById('a11y-assertive') as HTMLDivElement;
+  if (!isWindowActive()) return;
+  const assertiveAnnouncer = document.getElementById('a11y-assertive') as HTMLDivElement | null;
   if (assertiveAnnouncer) assertiveAnnouncer.textContent = message;
 }
 

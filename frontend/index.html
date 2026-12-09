@@ -75,6 +75,8 @@
           </div>
           <div style="display: flex; gap: 10px; align-items: center; flex-wrap: wrap;">
             <button type="submit" data-i18n="login.submit">Entrar</button>
+            <button type="button" id="btn-login-oauth" class="btn-secondary" data-i18n="v24.oauthLoginBtn">Entrar com OAuth (Bluesky / PDS)</button>
+            <button type="button" id="btn-create-account" class="btn-secondary" data-i18n="v24.createAccountBtn">Criar Nova Conta</button>
             <button type="button" id="btn-forgot-password" class="btn-secondary" data-i18n="extended.forgotPasswordBtn">Esqueci minha senha</button>
           </div>
         </form>
@@ -113,13 +115,17 @@
                <video id="selected-gif-preview" autoplay loop muted playsinline style="max-width: 100%; max-height: 200px; border-radius: 4px; display: block; margin: 0 auto;"></video>
             </div>
             
-            <div id="image-alts-container" aria-live="polite"></div>
-            <div id="video-alt-container" aria-live="polite" class="hidden" style="margin-top: 10px;">
+            <div id="image-alts-container"></div>
+            <div id="video-alt-container" class="hidden" style="margin-top: 10px;">
               <label for="video-alt" data-i18n="compose.videoAltLabel">Texto Alternativo do Vídeo / GIF (Obrigatório):</label>
               <input type="text" id="video-alt" class="video-alt-input" />
               <div style="margin-top: 8px;">
-                <label for="post-video-caption" data-i18n="sec2.videoCaptionLabel">Legenda do Vídeo (.vtt opcional):</label>
-                <input type="file" id="post-video-caption" accept=".vtt,text/vtt" />
+                <label><input type="checkbox" id="post-video-as-gif" /> <span data-i18n="v24.videoAsGifLabel">Apresentar vídeo como GIF em loop</span></label>
+              </div>
+              <div style="margin-top: 8px;">
+                <label for="post-video-caption" data-i18n="v24.videoCaptionsMultiLabel">Legendas do Vídeo (.vtt, até 20 idiomas):</label>
+                <input type="file" id="post-video-caption" accept=".vtt,text/vtt" multiple />
+                <div id="video-captions-list" style="margin-top: 6px; display: flex; flex-direction: column; gap: 4px;"></div>
               </div>
             </div>
             <span id="alt-desc" class="sr-only" data-i18n="compose.altDesc">Descreva as mídias detalhadamente para pessoas com deficiência visual.</span>
@@ -235,7 +241,7 @@
 
           <label for="edit-profile-pronouns" style="margin-top: 6px; display: block;" data-i18n="modals.editPronouns">Pronomes:</label>
           <input type="text" id="edit-profile-pronouns" maxlength="40" tabindex="0" placeholder="Ex: ele/dele, ela/dela, elu/delu (máx. 20 caracteres)" data-i18n="modals.editPronounsPlaceholder" aria-describedby="edit-profile-pronouns-counter" />
-          <small id="edit-profile-pronouns-counter" aria-live="polite" style="display: block; font-size: 0.85em; color: var(--text-muted, #888); margin-top: 2px;"></small>
+          <small id="edit-profile-pronouns-counter" style="display: block; font-size: 0.85em; color: var(--text-muted, #888); margin-top: 2px;"></small>
           
           <label for="edit-profile-desc" style="margin-top: 10px; display: block;" data-i18n="modals.editDesc">Descrição (Bio):</label>
           <textarea id="edit-profile-desc" rows="4" tabindex="0" style="width: 100%;"></textarea>
@@ -310,6 +316,10 @@
               <input type="checkbox" id="notif-filter-priority" />
               <span data-i18n="sec2.filterPriorityOnly">Apenas Prioritárias</span>
             </label>
+            <label style="margin-left: 8px; cursor: pointer;">
+              <input type="checkbox" id="notif-filter-grouped" />
+              <span data-i18n="v24.serverGroupedNotifs">Agrupamento do servidor</span>
+            </label>
           </div>
           <div id="notif-items" aria-busy="false"></div>
         </section>
@@ -358,7 +368,7 @@
         <!-- Saved Posts -->
         <section id="panel-saved" role="tabpanel" aria-labelledby="tab-saved" tabindex="0" class="hidden">
           <h2 data-i18n="sections.saved">Posts Salvos</h2>
-          <div id="saved-posts-list" aria-live="polite" aria-busy="false" data-i18n="app.loading">Carregando...</div>
+          <div id="saved-posts-list" aria-busy="false" data-i18n="app.loading">Carregando...</div>
         </section>
 
         <!-- Lists -->
@@ -469,10 +479,55 @@
                     <label><input type="checkbox" id="search-replies-only" /> <span data-i18n="sec2.searchRepliesOnlyLabel">Apenas respostas</span></label>
                     <label><input type="checkbox" id="search-all-time" /> <span data-i18n="sec2.searchAllTimeLabel">Todo o período</span></label>
                   </div>
+                  <details id="search-advanced-v2" style="width:100%; margin-top:6px;">
+                    <summary data-i18n="v24.searchAdvancedV2Title">Filtros Avançados de Busca (V2)</summary>
+                    <div style="display:flex; gap:10px; flex-wrap:wrap; margin-top:8px;">
+                      <div>
+                        <label for="search-query-lang" data-i18n="v24.searchQueryLangLabel">Idioma da consulta:</label>
+                        <input type="text" id="search-query-lang" placeholder="pt, en, es" style="padding:4px; width:90px;" />
+                      </div>
+                      <div>
+                        <label for="search-reply-parent" data-i18n="v24.searchReplyParentLabel">URI do post pai (respostas a):</label>
+                        <input type="text" id="search-reply-parent" placeholder="at://..." style="padding:4px;" />
+                      </div>
+                      <div>
+                        <label for="search-embedded-uris" data-i18n="v24.searchEmbeddedUrisLabel">Contém embed (AT URIs):</label>
+                        <input type="text" id="search-embedded-uris" placeholder="at://..." style="padding:4px;" />
+                      </div>
+                      <div>
+                        <label for="search-exclude-embedded-uris" data-i18n="v24.searchExcludeEmbeddedUrisLabel">Excluir embeds (AT URIs):</label>
+                        <input type="text" id="search-exclude-embedded-uris" placeholder="at://..." style="padding:4px;" />
+                      </div>
+                      <div>
+                        <label for="search-exclude-langs" data-i18n="v24.searchExcludeLangsLabel">Excluir idiomas:</label>
+                        <input type="text" id="search-exclude-langs" placeholder="ja, ru" style="padding:4px; width:110px;" />
+                      </div>
+                      <div>
+                        <label for="search-exclude-mentions" data-i18n="v24.searchExcludeMentionsLabel">Excluir menções (@):</label>
+                        <input type="text" id="search-exclude-mentions" placeholder="user.bsky.social" style="padding:4px;" />
+                      </div>
+                      <div>
+                        <label for="search-exclude-urls" data-i18n="v24.searchExcludeUrlsLabel">Excluir URLs:</label>
+                        <input type="text" id="search-exclude-urls" placeholder="https://..." style="padding:4px;" />
+                      </div>
+                      <div>
+                        <label for="search-exclude-authors" data-i18n="v24.searchExcludeAuthorsLabel">Excluir autores:</label>
+                        <input type="text" id="search-exclude-authors" placeholder="bot.bsky.social" style="padding:4px;" />
+                      </div>
+                      <div>
+                        <label for="search-exclude-hashtags" data-i18n="v24.searchExcludeHashtagsLabel">Excluir hashtags:</label>
+                        <input type="text" id="search-exclude-hashtags" placeholder="promo, spam" style="padding:4px;" />
+                      </div>
+                      <div>
+                        <label for="search-exclude-domains" data-i18n="v24.searchExcludeDomainsLabel">Excluir domínios:</label>
+                        <input type="text" id="search-exclude-domains" placeholder="example.com" style="padding:4px;" />
+                      </div>
+                    </div>
+                  </details>
               </div>
               <button id="btn-search" style="margin-top: 10px;" data-i18n="search.button">Buscar</button>
           </div>
-          <div id="search-results" aria-live="polite" aria-busy="false"></div>
+          <div id="search-results" aria-busy="false"></div>
         </section>
 
         <!-- Settings -->
@@ -590,6 +645,18 @@
                     <label for="setting-interests-input" data-i18n="sec2.interestsLabel">Interesses da Conta (tags separadas por vírgula):</label>
                     <input type="text" id="setting-interests-input" placeholder="art, dev, music, science" style="width: 100%; margin-top: 4px;" />
                   </div>
+
+                  <fieldset style="margin-top: 12px; margin-bottom: 12px; padding: 10px; border: 1px solid #555; border-radius: 6px;">
+                    <legend data-i18n="v24.liveEventPrefsTitle">Eventos Ao Vivo (Live Events)</legend>
+                    <div style="margin-bottom: 8px;">
+                      <input type="checkbox" id="setting-live-hide-all" />
+                      <label for="setting-live-hide-all" data-i18n="v24.liveHideAllLabel">Ocultar todos os feeds de eventos ao vivo</label>
+                    </div>
+                    <div>
+                      <label for="setting-live-hidden-feeds" data-i18n="v24.liveHiddenFeedsLabel">IDs de feeds ocultos de eventos ao vivo (separados por vírgula):</label>
+                      <input type="text" id="setting-live-hidden-feeds" style="width: 100%; margin-top: 4px;" />
+                    </div>
+                  </fieldset>
                 </div>
               </details>
 
@@ -620,7 +687,7 @@
                     </select>
                     <button type="button" id="btn-add-muted-word" data-i18n="app.add">Adicionar</button>
                   </div>
-                  <ul id="muted-words-list" aria-live="polite" style="list-style: none; padding-left: 0; margin-bottom: 15px;">
+                  <ul id="muted-words-list" style="list-style: none; padding-left: 0; margin-bottom: 15px;">
                     <!-- Items will be injected here -->
                   </ul>
 
@@ -637,7 +704,7 @@
                   </fieldset>
 
                   <label><strong data-i18n="settings.contentFilters">Filtros de Conteúdo:</strong></label>
-                  <div id="content-filters-list" aria-live="polite" style="display: flex; flex-direction: column; gap: 10px; margin-top: 5px;" data-i18n="app.loading">
+                  <div id="content-filters-list" style="display: flex; flex-direction: column; gap: 10px; margin-top: 5px;" data-i18n="app.loading">
                       Carregando...
                   </div>
 
@@ -647,7 +714,7 @@
                     <input type="text" id="subscribe-labeler-input" placeholder="Handle ou DID do rotulador (ex: labeler.bsky.social)" data-i18n="settings.labelerPlaceholder" />
                     <button type="button" id="btn-add-labeler" data-i18n="settings.addLabeler">Assinar Rotulador</button>
                   </div>
-                  <div id="subscribed-labelers-list" aria-live="polite" style="display: flex; flex-direction: column; gap: 8px; margin-bottom: 15px;" data-i18n="app.loading">
+                  <div id="subscribed-labelers-list" style="display: flex; flex-direction: column; gap: 8px; margin-bottom: 15px;" data-i18n="app.loading">
                       Carregando rotuladores...
                   </div>
 
@@ -655,7 +722,7 @@
                   <div style="margin-bottom: 8px;">
                     <button type="button" id="btn-load-mod-inbox" data-i18n="sec2.loadModInboxBtn">Verificar Ações de Moderação</button>
                   </div>
-                  <div id="mod-inbox-container" aria-live="polite" style="display: flex; flex-direction: column; gap: 8px; margin-bottom: 10px;"></div>
+                  <div id="mod-inbox-container" style="display: flex; flex-direction: column; gap: 8px; margin-bottom: 10px;"></div>
                 </div>
               </details>
 
@@ -694,28 +761,49 @@
                     <label for="setting-hide-algo-recs" data-i18n="sec2.hideAlgoRecsLabel">Ocultar minhas publicações de recomendações algorítmicas (Discover)</label>
                   </div>
 
+                  <fieldset style="margin-bottom: 15px; border: 1px solid #555; padding: 10px; border-radius: 6px;">
+                    <legend data-i18n="v24.germDeclTitle">Declaração Própria no Germ DM</legend>
+                    <div style="margin-bottom: 8px;">
+                      <label for="setting-germ-show-button" data-i18n="v24.germShowButtonLabel">Exibir botão "Mensagem via Germ" para:</label>
+                      <select id="setting-germ-show-button">
+                        <option value="none" data-i18n="extended.dmAllowNone">Ninguém</option>
+                        <option value="usersIFollow" data-i18n="extended.dmAllowFollowing">Apenas pessoas que eu sigo</option>
+                        <option value="everyone" data-i18n="extended.dmAllowAll">Todos</option>
+                      </select>
+                    </div>
+                    <div>
+                      <label for="setting-germ-url" data-i18n="v24.germUrlLabel">URL do Germ (messageMeUrl):</label>
+                      <input type="url" id="setting-germ-url" placeholder="https://germ.network/..." style="width: 100%; margin-top: 4px;" />
+                    </div>
+                  </fieldset>
+
+                  <h4 style="font-size: 1rem;" data-i18n="v24.hiddenPostsTitle">Publicações Ocultadas por Mim</h4>
+                  <div id="hidden-posts-container" style="max-height: 200px; overflow-y: auto; margin-bottom: 15px; border: 1px solid #ccc; padding: 5px;" data-i18n="app.loading">
+                      Carregando...
+                  </div>
+
                   <h4 style="margin-top: 0; font-size: 1rem;" data-i18n="settings.mutedUsers">Usuários Silenciados</h4>
-                  <div id="muted-users-list" aria-live="polite" style="max-height: 200px; overflow-y: auto; margin-bottom: 15px; border: 1px solid #ccc; padding: 5px;" data-i18n="app.loading">
+                  <div id="muted-users-list" style="max-height: 200px; overflow-y: auto; margin-bottom: 15px; border: 1px solid #ccc; padding: 5px;" data-i18n="app.loading">
                       Carregando...
                   </div>
 
                   <h4 style="font-size: 1rem;" data-i18n="settings.blockedUsers">Usuários Bloqueados</h4>
-                  <div id="blocked-users-list" aria-live="polite" style="max-height: 200px; overflow-y: auto; margin-bottom: 15px; border: 1px solid #ccc; padding: 5px;" data-i18n="app.loading">
+                  <div id="blocked-users-list" style="max-height: 200px; overflow-y: auto; margin-bottom: 15px; border: 1px solid #ccc; padding: 5px;" data-i18n="app.loading">
                       Carregando...
                   </div>
 
                   <h4 style="font-size: 1rem;" data-i18n="sec2.mutedListsTitle">Listas Silenciadas</h4>
-                  <div id="muted-lists-container" aria-live="polite" style="max-height: 200px; overflow-y: auto; margin-bottom: 15px; border: 1px solid #ccc; padding: 5px;" data-i18n="app.loading">
+                  <div id="muted-lists-container" style="max-height: 200px; overflow-y: auto; margin-bottom: 15px; border: 1px solid #ccc; padding: 5px;" data-i18n="app.loading">
                       Carregando...
                   </div>
 
                   <h4 style="font-size: 1rem;" data-i18n="sec2.blockedListsTitle">Listas Bloqueadas</h4>
-                  <div id="blocked-lists-container" aria-live="polite" style="max-height: 200px; overflow-y: auto; margin-bottom: 15px; border: 1px solid #ccc; padding: 5px;" data-i18n="app.loading">
+                  <div id="blocked-lists-container" style="max-height: 200px; overflow-y: auto; margin-bottom: 15px; border: 1px solid #ccc; padding: 5px;" data-i18n="app.loading">
                       Carregando...
                   </div>
 
                   <h4 style="font-size: 1rem;" data-i18n="sec2.activitySubsTitle">Assinaturas de Atividade de Perfis</h4>
-                  <div id="activity-subs-container" aria-live="polite" style="max-height: 200px; overflow-y: auto; margin-bottom: 10px; border: 1px solid #ccc; padding: 5px;" data-i18n="app.loading">
+                  <div id="activity-subs-container" style="max-height: 200px; overflow-y: auto; margin-bottom: 10px; border: 1px solid #ccc; padding: 5px;" data-i18n="app.loading">
                       Carregando...
                   </div>
                 </div>
@@ -901,6 +989,22 @@
                       </div>
                     </div>
 
+                    <div class="notif-pref-card" data-key="chatRequest">
+                      <div class="notif-pref-row">
+                        <strong data-i18n="v24.notifChatRequest">Solicitações de Mensagem (Chat)</strong>
+                        <div class="notif-pref-toggles">
+                          <label><input type="checkbox" id="notif-push-chat-req" /> <span data-i18n="settings.notifPushLabel">Push</span></label>
+                          <label>
+                            <span data-i18n="settings.notifFromLabel">Notificar de:</span>
+                            <select id="notif-include-chat-req">
+                              <option value="all" data-i18n="settings.notifFromAll">Todos</option>
+                              <option value="accepted" data-i18n="settings.notifFromAccepted">Conversas aceitas</option>
+                            </select>
+                          </label>
+                        </div>
+                      </div>
+                    </div>
+
                     <div class="notif-pref-card" data-key="subscribedPost">
                       <div class="notif-pref-row">
                         <strong data-i18n="settings.notifSubscribedPost">Publicações de Contas Assinadas</strong>
@@ -948,7 +1052,7 @@
                 <summary><h3 data-i18n="extended.accountSectionTitle">Conta, Segurança e Backup (ATProto)</h3></summary>
                 <div class="settings-group-body">
                   <h4 style="margin-top: 0; font-size: 1rem;" data-i18n="extended.savedAccountsTitle">Contas Conectadas (Multi-Conta)</h4>
-                  <div id="settings-accounts-list" aria-live="polite" style="display: flex; flex-direction: column; gap: 8px; margin-bottom: 15px;"></div>
+                  <div id="settings-accounts-list" style="display: flex; flex-direction: column; gap: 8px; margin-bottom: 15px;"></div>
 
                   <div style="margin-bottom: 15px;">
                     <label for="input-update-handle"><strong data-i18n="extended.handleUpdateLabel">Alterar Handle (@):</strong></label>
@@ -969,11 +1073,18 @@
                   <div style="margin-bottom: 8px;">
                     <button type="button" id="btn-create-app-password" data-i18n="extended.appPasswordCreateBtn">+ Criar Senha de Aplicativo</button>
                   </div>
-                  <div id="settings-app-passwords-list" aria-live="polite" style="display: flex; flex-direction: column; gap: 8px; margin-bottom: 15px;"></div>
+                  <div id="settings-app-passwords-list" style="display: flex; flex-direction: column; gap: 8px; margin-bottom: 15px;"></div>
 
                   <h4 style="font-size: 1rem;" data-i18n="sec2.ageAndContactsTitle">Verificação de Idade e Contatos</h4>
+                  <div style="margin-bottom: 10px;">
+                    <label for="setting-birth-date" data-i18n="v24.birthDateLabel">Data de Nascimento (AAAA-MM-DD):</label>
+                    <input type="date" id="setting-birth-date" style="margin-left: 6px;" />
+                    <span id="declared-age-summary" style="margin-left: 8px; font-size: 0.85em; color: var(--text-muted, #aaa);"></span>
+                  </div>
                   <div id="age-assurance-status" style="margin-bottom: 8px; font-size: 0.9em; color: var(--text-muted, #aaa);"></div>
+                  <div id="contact-sync-status" style="margin-bottom: 8px; font-size: 0.9em; color: var(--text-muted, #aaa);"></div>
                   <div style="display: flex; gap: 10px; flex-wrap: wrap; margin-bottom: 12px;">
+                    <button type="button" id="btn-age-assurance-config" data-i18n="v24.ageConfigBtn">Regras Regionais de Idade</button>
                     <button type="button" id="btn-begin-age-assurance" data-i18n="sec2.beginAgeAssuranceBtn">Iniciar Verificação de Idade</button>
                     <button type="button" id="btn-start-phone-verify" data-i18n="sec2.startPhoneVerifyBtn">Enviar Código SMS</button>
                     <button type="button" id="btn-confirm-phone-verify" data-i18n="sec2.confirmPhoneVerifyBtn">Confirmar Telefone</button>
@@ -985,9 +1096,26 @@
 
                   <div style="display: flex; gap: 10px; flex-wrap: wrap; margin-top: 10px;">
                     <button type="button" id="btn-export-repo-car" data-i18n="extended.exportCarBtn">Exportar Backup do Repositório (.car)</button>
+                    <button type="button" id="btn-export-chat-data" data-i18n="sec2.exportChatDataBtn">Exportar Dados de Chat (JSONL)</button>
                     <button type="button" id="btn-check-account-status" data-i18n="extended.checkStatusBtn">Verificar Status da Conta no PDS</button>
+                    <button type="button" id="btn-check-chat-status" data-i18n="v24.checkChatStatusBtn">Verificar Status do Chat</button>
+                    <button type="button" id="btn-refresh-identity" data-i18n="v24.refreshIdentityBtn">Atualizar Identidade (DID/Handle)</button>
+                    <button type="button" id="btn-confirm-email" data-i18n="v24.confirmEmailBtn">Confirmar E-mail</button>
+                    <button type="button" id="btn-activate-account" data-i18n="v24.activateAccountBtn">Reativar Conta</button>
+                    <button type="button" id="btn-logout-account" data-i18n="v24.logoutBtn">Encerrar Sessão (Logout)</button>
+                    <button type="button" id="btn-delete-chat-account" style="background-color: var(--danger-bg); color: var(--danger-text); border: 1px solid var(--danger-border);" data-i18n="v24.deleteChatAccountBtn">Excluir Conta de Chat</button>
                     <button type="button" id="btn-deactivate-account" style="background-color: var(--danger-bg); color: var(--danger-text); border: 1px solid var(--danger-border);" data-i18n="extended.deactivateAccountBtn">Desativar Conta Temporariamente</button>
+                    <button type="button" id="btn-delete-account" style="background-color: var(--danger-bg); color: var(--danger-text); border: 1px solid var(--danger-border);" data-i18n="v24.deleteAccountBtn">Excluir Conta Permanentemente</button>
                   </div>
+
+                  <details style="margin-top: 15px; padding: 10px; border: 1px solid var(--border-color, #444); border-radius: 6px;">
+                    <summary><strong data-i18n="v24.pdsMigrationSectionTitle">Migração de PDS (ATProto)</strong></summary>
+                    <div style="display: flex; gap: 10px; flex-wrap: wrap; margin-top: 10px;">
+                      <button type="button" id="btn-pds-migration-status" data-i18n="v24.pdsMigrationStatusBtn">Verificar Status de Migração e Blobs</button>
+                      <button type="button" id="btn-request-plc-token" data-i18n="v24.pdsRequestPlcBtn">Solicitar Token PLC por E-mail</button>
+                      <button type="button" id="btn-run-pds-migration" data-i18n="v24.pdsRunMigrationBtn">Migrar Conta para Novo PDS</button>
+                    </div>
+                  </details>
                 </div>
               </details>
 

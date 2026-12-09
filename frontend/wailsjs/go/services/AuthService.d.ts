@@ -3,13 +3,27 @@
 import {services} from '../models';
 import {context} from '../models';
 
+export function ActivateAccount():Promise<void>;
+
 export function CheckAccountStatus():Promise<services.AccountStatusDTO>;
 
+export function CheckHandleAvailability(arg1:string,arg2:string):Promise<services.HandleAvailabilityDTO>;
+
 export function CheckSession(arg1:context.Context):Promise<boolean>;
+
+export function ConfirmEmail(arg1:string,arg2:string):Promise<void>;
+
+export function CreateAccount(arg1:services.CreateAccountInputDTO):Promise<string>;
 
 export function CreateAppPassword(arg1:string,arg2:boolean):Promise<services.AppPasswordDTO>;
 
 export function DeactivateAccount():Promise<void>;
+
+export function DeleteAccount(arg1:string,arg2:string):Promise<void>;
+
+export function DescribeServer(arg1:string):Promise<services.ServerDescriptionDTO>;
+
+export function GetPDSMigrationStatus():Promise<services.PDSMigrationStatusDTO>;
 
 export function ListAccounts():Promise<Array<services.SavedAccountDTO>>;
 
@@ -17,11 +31,23 @@ export function ListAppPasswords():Promise<Array<services.AppPasswordDTO>>;
 
 export function LoginWithFactor(arg1:string,arg2:string,arg3:string,arg4:boolean):Promise<void>;
 
+export function LoginWithOAuth(arg1:string,arg2:boolean):Promise<string>;
+
 export function Logout():Promise<void>;
+
+export function MigratePDSAccount(arg1:services.PDSMigrationInputDTO):Promise<services.PDSMigrationResultDTO>;
+
+export function RefreshIdentity(arg1:string):Promise<services.IdentityInfoDTO>;
 
 export function RemoveAccount(arg1:string):Promise<void>;
 
+export function RequestAccountDelete():Promise<void>;
+
+export function RequestEmailConfirmation():Promise<void>;
+
 export function RequestEmailUpdate():Promise<boolean>;
+
+export function RequestPLCOperationSignature():Promise<void>;
 
 export function RequestPasswordReset(arg1:string):Promise<void>;
 

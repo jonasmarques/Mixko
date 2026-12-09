@@ -1,6 +1,9 @@
 package services
 
 import (
+	"encoding/json"
+	"io"
+	"net/http"
 	"testing"
 
 	"github.com/bluesky-social/indigo/api/atproto"
@@ -190,5 +193,162 @@ func TestParseVerificationStateAndIdentityLabels(t *testing.T) {
 	})
 	if !isBot || !hideLoggedOut {
 		t.Errorf("isBot=%v hideLoggedOut=%v, want true/true", isBot, hideLoggedOut)
+	}
+}
+
+func TestBuildGermMessageMeURL(t *testing.T) {
+	gotEveryone := buildGermMessageMeURL("https://germ.network/dm", "everyone", "did:plc:viewer", "did:plc:target", false)
+	if gotEveryone != "https://germ.network/dm#did:plc:target+did:plc:viewer" {
+		t.Errorf("everyone URL = %q", gotEveryone)
+	}
+	gotNone := buildGermMessageMeURL("https://germ.network/dm", "none", "did:plc:viewer", "did:plc:target", true)
+	if gotNone != "" {
+		t.Errorf("none URL = %q, want empty", gotNone)
+	}
+	gotNotFollowed := buildGermMessageMeURL("https://germ.network/dm", "usersIFollow", "did:plc:viewer", "did:plc:target", false)
+	if gotNotFollowed != "" {
+		t.Errorf("usersIFollow (not followed) = %q, want empty", gotNotFollowed)
+	}
+	gotFollowed := buildGermMessageMeURL("https://germ.network/dm", "usersIFollow", "did:plc:viewer", "did:plc:target", true)
+	if gotFollowed != "https://germ.network/dm#did:plc:target+did:plc:viewer" {
+		t.Errorf("usersIFollow (followed) = %q", gotFollowed)
+	}
+}
+
+func TestUpdateGermDeclarationPreservesExistingKeys(t *testing.T) {
+	var written map[string]interface{}
+	mgr := stubClient(t, func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		switch r.URL.Path {
+		case "/xrpc/com.atproto.repo.getRecord":
+			w.Write([]byte(`{
+				"uri":"at://did:plc:me/com.germnetwork.declaration/self",
+				"cid":"cid-germ",
+				"value":{
+					"$type":"com.germnetwork.declaration",
+					"version":"1.0.0",
+					"currentKey":{"$bytes":"AQEBAQEBAQ"},
+					"keyPackage":{"$bytes":"AgICAg"},
+					"messageMe":{"showButtonTo":"everyone","messageMeUrl":"https://germ.network/old"}
+				}
+			}`))
+		case "/xrpc/com.atproto.repo.putRecord":
+			body, _ := io.ReadAll(r.Body)
+			_ = json.Unmarshal(body, &written)
+			w.Write([]byte(`{"uri":"at://did:plc:me/com.germnetwork.declaration/self","cid":"cid-germ2"}`))
+		default:
+			w.WriteHeader(http.StatusNotFound)
+		}
+	})
+
+	svc := NewSocialService(mgr)
+	decl, err := svc.GetGermDeclaration()
+	if err != nil {
+		t.Fatalf("GetGermDeclaration: %v", err)
+	}
+	if !decl.Exists || decl.ShowButtonTo != "everyone" || decl.MessageMeURL != "https://germ.network/old" {
+		t.Fatalf("unexpected decl: %+v", decl)
+	}
+
+	if err := svc.UpdateGermDeclaration("usersIFollow", "https://germ.network/new#ignored"); err != nil {
+		t.Fatalf("UpdateGermDeclaration: %v", err)
+	}
+	rec, _ := written["record"].(map[string]interface{})
+	if rec["keyPackage"] == nil || rec["currentKey"] == nil {
+		t.Fatalf("existing cryptographic keys were not preserved: %+v", rec)
+	}
+	mm, _ := rec["messageMe"].(map[string]interface{})
+	if mm["showButtonTo"] != "usersIFollow" || mm["messageMeUrl"] != "https://germ.network/new" {
+		t.Fatalf("unexpected messageMe: %+v", mm)
+	}
+}
+
+func TestPersonalDetailsLiveEventPrefsAndStage2Endpoints(t *testing.T) {
+	var savedPrefs []map[string]interface{}
+	var dismissedDid string
+	var createdVerifCollection string
+
+	mgr := stubClient(t, func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		switch r.URL.Path {
+		case "/xrpc/app.bsky.actor.getPreferences":
+			w.Write([]byte(`{"preferences":[
+				{"$type":"app.bsky.actor.defs#personalDetailsPref","birthDate":"1995-05-10T00:00:00.000Z"},
+				{"$type":"app.bsky.actor.defs#declaredAgePref","isOverAge13":true,"isOverAge16":true,"isOverAge18":true},
+				{"$type":"app.bsky.actor.defs#liveEventPreferences","hideAllFeeds":true,"hiddenFeedIds":["feed1"]}
+			]}`))
+		case "/xrpc/app.bsky.actor.putPreferences":
+			body, _ := io.ReadAll(r.Body)
+			var payload struct {
+				Preferences []map[string]interface{} `json:"preferences"`
+			}
+			_ = json.Unmarshal(body, &payload)
+			savedPrefs = payload.Preferences
+			w.Write([]byte(`{}`))
+		case "/xrpc/app.bsky.contact.dismissMatch":
+			body, _ := io.ReadAll(r.Body)
+			var payload struct {
+				Subject string `json:"subject"`
+			}
+			_ = json.Unmarshal(body, &payload)
+			dismissedDid = payload.Subject
+			w.Write([]byte(`{}`))
+		case "/xrpc/app.bsky.contact.getSyncStatus":
+			w.Write([]byte(`{"syncStatus":{"syncedAt":"2026-12-09T09:00:00Z","matchesCount":3}}`))
+		case "/xrpc/app.bsky.ageassurance.getConfig":
+			w.Write([]byte(`{"regions":[{"countryCode":"BR","minAccessAge":18,"rules":[]}]}`))
+		case "/xrpc/com.atproto.repo.createRecord":
+			body, _ := io.ReadAll(r.Body)
+			var payload struct {
+				Collection string `json:"collection"`
+			}
+			_ = json.Unmarshal(body, &payload)
+			createdVerifCollection = payload.Collection
+			w.Write([]byte(`{"uri":"at://did:plc:me/app.bsky.graph.verification/v1","cid":"cid-v1"}`))
+		default:
+			w.WriteHeader(http.StatusNotFound)
+		}
+	})
+
+	svc := NewSocialService(mgr)
+	prefs, err := svc.GetPreferences()
+	if err != nil {
+		t.Fatalf("GetPreferences: %v", err)
+	}
+	if prefs.BirthDate != "1995-05-10T00:00:00.000Z" || prefs.DeclaredAgeOver18 == nil || !*prefs.DeclaredAgeOver18 || !prefs.LiveEventHideAllFeeds {
+		t.Fatalf("unexpected prefs: %+v", prefs)
+	}
+
+	if err := svc.UpdatePersonalDetails("1992-03-15"); err != nil {
+		t.Fatalf("UpdatePersonalDetails: %v", err)
+	}
+	if len(savedPrefs) == 0 {
+		t.Fatalf("expected preferences to be saved")
+	}
+
+	if err := svc.UpdateLiveEventPreferences(false, []string{"feed2"}); err != nil {
+		t.Fatalf("UpdateLiveEventPreferences: %v", err)
+	}
+
+	if err := svc.DismissContactMatch("did:plc:match1"); err != nil {
+		t.Fatalf("DismissContactMatch: %v", err)
+	}
+	if dismissedDid != "did:plc:match1" {
+		t.Fatalf("dismissedDid = %q, want did:plc:match1", dismissedDid)
+	}
+
+	syncSt, err := svc.GetContactSyncStatus()
+	if err != nil || !syncSt.Synced || syncSt.MatchesCount != 3 {
+		t.Fatalf("unexpected syncStatus: %+v, err=%v", syncSt, err)
+	}
+
+	aaCfg, err := svc.GetAgeAssuranceConfig()
+	if err != nil || len(aaCfg.Regions) != 1 || aaCfg.Regions[0].CountryCode != "BR" {
+		t.Fatalf("unexpected age assurance config: %+v, err=%v", aaCfg, err)
+	}
+
+	verURI, err := svc.VerifyAccount("did:plc:alice", "alice.bsky.social", "Alice")
+	if err != nil || verURI == "" || createdVerifCollection != "app.bsky.graph.verification" {
+		t.Fatalf("VerifyAccount failed: uri=%q col=%q err=%v", verURI, createdVerifCollection, err)
 	}
 }

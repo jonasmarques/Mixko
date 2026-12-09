@@ -330,18 +330,26 @@ func GenerateLinkPreview(ctx context.Context, c *xrpc.Client, linkUrl string) (*
 // ProcessAndCompressImage reads an image stream, resizes it if it exceeds maxWidth/maxHeight,
 // and compresses it to JPEG so that the total byte size is <= maxSizeBytes.
 func ProcessAndCompressImage(r io.Reader, maxWidth, maxHeight int, maxSizeBytes int) (io.Reader, string, error) {
+	reader, mimeType, _, _, err := ProcessAndCompressImageWithDimensions(r, maxWidth, maxHeight, maxSizeBytes)
+	return reader, mimeType, err
+}
+
+func ProcessAndCompressImageWithDimensions(r io.Reader, maxWidth, maxHeight int, maxSizeBytes int) (io.Reader, string, int, int, error) {
 	rawBytes, err := io.ReadAll(r)
 	if err != nil {
-		return nil, "", err
+		return nil, "", 0, 0, err
 	}
 
 	img, _, err := image.Decode(bytes.NewReader(rawBytes))
 	if err != nil {
 		if len(rawBytes) > 0 && len(rawBytes) <= maxSizeBytes {
 			detectedMime := http.DetectContentType(rawBytes)
-			return bytes.NewReader(rawBytes), detectedMime, nil
+			if cfg, _, cfgErr := image.DecodeConfig(bytes.NewReader(rawBytes)); cfgErr == nil {
+				return bytes.NewReader(rawBytes), detectedMime, cfg.Width, cfg.Height, nil
+			}
+			return bytes.NewReader(rawBytes), detectedMime, 0, 0, nil
 		}
-		return nil, "", fmt.Errorf("failed to decode image: %w", err)
+		return nil, "", 0, 0, fmt.Errorf("failed to decode image: %w", err)
 	}
 
 	bounds := img.Bounds()
@@ -371,29 +379,33 @@ func ProcessAndCompressImage(r io.Reader, maxWidth, maxHeight int, maxSizeBytes 
 	for {
 		buf := new(bytes.Buffer)
 		if err := jpeg.Encode(buf, dst, &jpeg.Options{Quality: quality}); err != nil {
-			return nil, "", fmt.Errorf("failed to encode jpeg: %w", err)
+			return nil, "", 0, 0, fmt.Errorf("failed to encode jpeg: %w", err)
 		}
 
 		if buf.Len() <= maxSizeBytes || quality <= 30 {
-			return buf, "image/jpeg", nil
+			return buf, "image/jpeg", newWidth, newHeight, nil
 		}
 		quality -= 15
 	}
 }
 
-// CropAndResizeImage resizes an image to a reasonable size and ensures it is under 950KB.
 func CropAndResizeImage(filePath string) (io.Reader, error) {
+	reader, _, _, err := CropAndResizeImageWithDimensions(filePath)
+	return reader, err
+}
+
+func CropAndResizeImageWithDimensions(filePath string) (io.Reader, int, int, error) {
 	file, err := os.Open(filePath)
 	if err != nil {
-		return nil, err
+		return nil, 0, 0, err
 	}
 	defer file.Close()
 
-	reader, _, err := ProcessAndCompressImage(file, 2000, 2000, 950000)
+	reader, _, width, height, err := ProcessAndCompressImageWithDimensions(file, 2000, 2000, 950000)
 	if err != nil {
-		return nil, err
+		return nil, 0, 0, err
 	}
-	return reader, nil
+	return reader, width, height, nil
 }
 
 // ResolvePathOrDataURL takes either a filesystem path or a data URL (base64).

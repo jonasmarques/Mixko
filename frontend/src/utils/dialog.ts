@@ -50,7 +50,9 @@ export function confirmDialog(message: string, title?: string): Promise<boolean>
 
     dialog.showModal();
     requestAnimationFrame(() => {
-      confirmBtn?.focus();
+      if (confirmBtn && document.activeElement !== confirmBtn) {
+        confirmBtn.focus();
+      }
     });
   });
 }
@@ -114,7 +116,9 @@ export function promptDialog(message: string, defaultValue: string = '', title?:
 
     dialog.showModal();
     requestAnimationFrame(() => {
-      input?.focus();
+      if (input && document.activeElement !== input) {
+        input.focus();
+      }
       input?.select();
     });
   });

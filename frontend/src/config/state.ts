@@ -8,6 +8,7 @@ export const state = {
     // The DID is the stable identity; display names and handles are not
     // trustworthy for ownership checks.
     loggedInDid: "",
+    loggedInTrustedVerifier: false,
     loggedInPinnedPostUri: "",
     currentHandle: "",
     currentTab: 'timeline' as 'timeline' | 'notifications' | 'profile' | 'chat' | 'feeds' | 'saved' | 'search' | 'settings' | 'lists',
@@ -36,6 +37,7 @@ export const state = {
     activeConvoId: "",
     activeConvoMuted: false,
     hideReplies: false,
+    defaultDisableQuotes: false,
     hideVerificationBadges: false,
     hiddenPostUris: [] as string[],
     feedViewHideReposts: false,
@@ -44,6 +46,8 @@ export const state = {
     showOnlyMentions: false,
     notifFilterReason: "" as string,
     notifFilterPriority: false,
+    notifUseServerGrouping: false,
+    lastPendingJoinConvoId: "",
     savedFeeds: [] as any[],
     currentFeedUri: "",
     discoverFeedSearchQuery: "",

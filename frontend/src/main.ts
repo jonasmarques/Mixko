@@ -29,7 +29,9 @@ async function bootstrapApp() {
                 modal.showModal();
                 const closeBtn = document.getElementById('btn-close-help') as HTMLElement | null;
                 requestAnimationFrame(() => {
-                    closeBtn?.focus();
+                    if (closeBtn && document.activeElement !== closeBtn) {
+                        closeBtn.focus();
+                    }
                 });
             }
         });

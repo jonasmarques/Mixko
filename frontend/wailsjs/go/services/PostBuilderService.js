@@ -18,6 +18,10 @@ export function CreatePost(arg1, arg2, arg3, arg4, arg5, arg6, arg7, arg8, arg9,
   return window['go']['services']['PostBuilderService']['CreatePost'](arg1, arg2, arg3, arg4, arg5, arg6, arg7, arg8, arg9, arg10, arg11, arg12, arg13, arg14, arg15, arg16, arg17, arg18, arg19);
 }
 
+export function CreatePostAdvanced(arg1) {
+  return window['go']['services']['PostBuilderService']['CreatePostAdvanced'](arg1);
+}
+
 export function CreateThreadDraft(arg1, arg2, arg3, arg4, arg5) {
   return window['go']['services']['PostBuilderService']['CreateThreadDraft'](arg1, arg2, arg3, arg4, arg5);
 }
@@ -50,6 +54,10 @@ export function GetVideoUploadLimits() {
   return window['go']['services']['PostBuilderService']['GetVideoUploadLimits']();
 }
 
+export function GetVideoUploadStatus(arg1) {
+  return window['go']['services']['PostBuilderService']['GetVideoUploadStatus'](arg1);
+}
+
 export function HideReply(arg1, arg2) {
   return window['go']['services']['PostBuilderService']['HideReply'](arg1, arg2);
 }
@@ -68,6 +76,10 @@ export function ReattachQuote(arg1, arg2) {
 
 export function Repost(arg1, arg2) {
   return window['go']['services']['PostBuilderService']['Repost'](arg1, arg2);
+}
+
+export function SaveDraftFull(arg1) {
+  return window['go']['services']['PostBuilderService']['SaveDraftFull'](arg1);
 }
 
 export function TogglePostQuotes(arg1, arg2) {

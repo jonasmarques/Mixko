@@ -1,6 +1,7 @@
 import type {
   AccountStatusDTO,
   ActivitySubscriptionDTO,
+  AgeAssuranceConfigDTO,
   AgeAssuranceStateDTO,
   AppPasswordDTO,
   ChatAvailabilityDTO,
@@ -9,15 +10,23 @@ import type {
   ChatGroupJoinLinkDTO,
   ChatGroupPreviewDTO,
   ChatJoinRequestListDTO,
+  ChatMemberListDTO,
   ChatMessagesDTO,
   ChatNotificationPrefsDTO,
   ChatStatusDTO,
+  ContactSyncStatusDTO,
   ContentFilterDTO,
+  CreateAccountInputDTO,
+  CreatePostInputDTO,
+  DraftInputDTO,
   DraftListDTO,
   ExternalEmbedDTO,
   FeedDTO,
   FeedGeneratorDTO,
   FeedGeneratorResponseDTO,
+  GermDeclarationDTO,
+  HandleAvailabilityDTO,
+  IdentityInfoDTO,
   LabelerDTO,
   ListDTO,
   ListMembershipResponseDTO,
@@ -27,6 +36,9 @@ import type {
   MuteScopeDTO,
   NotificationListDTO,
   NotificationPreferencesDTO,
+  PDSMigrationInputDTO,
+  PDSMigrationResultDTO,
+  PDSMigrationStatusDTO,
   PostDTO,
   PostRefDTO,
   PreferencesDTO,
@@ -36,12 +48,16 @@ import type {
   RelationshipDTO,
   SavedAccountDTO,
   SavedFeedDTO,
+  ServerDescriptionDTO,
   StarterPackDTO,
   StarterPackMembershipResponseDTO,
   StarterPackResponseDTO,
+  TaggedSuggestionDTO,
   TrendListDTO,
+  TrendingTopicsDTO,
   UpdateInfoDTO,
   VideoUploadLimitsDTO,
+  VideoUploadStatusDTO,
 } from './dto';
 
 export type { ListDTO };
@@ -74,6 +90,19 @@ declare global {
           UpdateEmail(email: string, token: string): Promise<void>;
           DeactivateAccount(): Promise<void>;
           CheckAccountStatus(): Promise<AccountStatusDTO>;
+          LoginWithOAuth(identifier: string, remember: boolean): Promise<string>;
+          DescribeServer(pdsHost: string): Promise<ServerDescriptionDTO>;
+          CheckHandleAvailability(pdsHost: string, handle: string): Promise<HandleAvailabilityDTO>;
+          CreateAccount(input: CreateAccountInputDTO): Promise<string>;
+          ActivateAccount(): Promise<void>;
+          RequestEmailConfirmation(): Promise<void>;
+          ConfirmEmail(email: string, token: string): Promise<void>;
+          RequestAccountDelete(): Promise<void>;
+          DeleteAccount(password: string, token: string): Promise<void>;
+          RefreshIdentity(actor: string): Promise<IdentityInfoDTO>;
+          GetPDSMigrationStatus(): Promise<PDSMigrationStatusDTO>;
+          RequestPLCOperationSignature(): Promise<void>;
+          MigratePDSAccount(input: PDSMigrationInputDTO): Promise<PDSMigrationResultDTO>;
         };
         FeedService: {
           GetTimeline(cursor: string, limit: number): Promise<FeedDTO>;
@@ -81,6 +110,7 @@ declare global {
           GetSavedFeeds(): Promise<SavedFeedDTO[]>;
           GetCustomFeed(feedUri: string, cursor: string, limit: number): Promise<FeedDTO>;
           GetPostThread(uri: string, depth: number): Promise<FeedDTO>;
+          GetPostThreadSorted(uri: string, depth: number, sortOverride: string, branchingFactor: number): Promise<FeedDTO>;
           GetPostThreadOtherV2(uri: string): Promise<FeedDTO>;
           GetListFeed(listUri: string, cursor: string, limit: number): Promise<FeedDTO>;
           GetPopularFeedGenerators(cursor: string, query: string): Promise<FeedGeneratorResponseDTO>;
@@ -90,16 +120,19 @@ declare global {
           LikeFeedGenerator(uri: string, cid: string): Promise<string>;
           UnlikeFeedGenerator(likeUri: string): Promise<void>;
           SendFeedInteraction(feedUri: string, itemUri: string, event: string, feedContext: string): Promise<void>;
+          SendFeedInteractionWithReq(feedUri: string, itemUri: string, event: string, feedContext: string, reqId: string): Promise<void>;
           GetRepostedBy(uri: string, cid: string, cursor: string): Promise<ProfileListDTO>;
           GetQuotes(uri: string, cid: string, cursor: string): Promise<FeedDTO>;
           GetLikes(uri: string, cid: string, cursor: string): Promise<ProfileListDTO>;
           GetActorLikes(actor: string, cursor: string, limit: number): Promise<FeedDTO>;
           GetPosts(uris: string[]): Promise<FeedDTO>;
           GetTrends(limit: number): Promise<TrendListDTO>;
+          GetTrendingTopics(limit: number): Promise<TrendingTopicsDTO>;
           GetBookmarks(cursor: string, limit: number): Promise<FeedDTO>;
         };
         PostBuilderService: {
           CreatePost(text: string, replyUri: string, replyCid: string, rootUri: string, rootCid: string, images: string[], alts: string[], videoPath: string, videoAlt: string, linkUrl: string, language: string, threadgate: string, gifUrl: string, videoWidth: number, videoHeight: number, listUris: string[], selfLabels: string[], captionPath: string, captionLang: string): Promise<PostRefDTO>;
+          CreatePostAdvanced(input: CreatePostInputDTO): Promise<PostRefDTO>;
           LikePost(uri: string, cid: string): Promise<string>;
           UnlikePost(likeUri: string): Promise<void>;
           Repost(uri: string, cid: string): Promise<string>;
@@ -114,11 +147,13 @@ declare global {
           ReattachQuote(quotedPostUri: string, quotingPostUri: string): Promise<void>;
           AppendVideoChunk(ext: string, first: boolean, chunkBase64: string): Promise<string>;
           GetVideoUploadLimits(): Promise<VideoUploadLimitsDTO>;
+          GetVideoUploadStatus(jobId: string): Promise<VideoUploadStatusDTO>;
           GetDrafts(cursor: string): Promise<DraftListDTO>;
           CreateDraft(text: string, langs: string[], selfLabels: string[], threadgateAllow: string[], disableQuotes: boolean): Promise<string>;
           UpdateDraft(id: string, text: string, langs: string[], selfLabels: string[], threadgateAllow: string[], disableQuotes: boolean): Promise<void>;
           CreateThreadDraft(posts: string[], langs: string[], selfLabels: string[], threadgateAllow: string[], disableQuotes: boolean): Promise<string>;
           UpdateThreadDraft(id: string, posts: string[], langs: string[], selfLabels: string[], threadgateAllow: string[], disableQuotes: boolean): Promise<void>;
+          SaveDraftFull(input: DraftInputDTO): Promise<string>;
           DeleteDraft(id: string): Promise<void>;
           FetchLinkCard(url: string): Promise<ExternalEmbedDTO>;
           BookmarkPost(uri: string, cid: string): Promise<string>;
@@ -213,6 +248,20 @@ declare global {
           UpdateContentVisibilityDeclaration(hideFromRecommendations: boolean): Promise<void>;
           OptOutReferenceList(listUri: string): Promise<string>;
           UndoOptOutReferenceList(optOutUri: string): Promise<void>;
+          GetGermDeclaration(): Promise<GermDeclarationDTO>;
+          UpdateGermDeclaration(showButtonTo: string, messageMeUrl: string): Promise<void>;
+          UpdatePersonalDetails(birthDate: string): Promise<void>;
+          UpdateLiveEventPreferences(hideAllFeeds: boolean, hiddenFeedIds: string[]): Promise<void>;
+          GetActorSuggestions(cursor: string): Promise<ProfileListDTO>;
+          GetSuggestedStarterPacks(limit: number): Promise<StarterPackResponseDTO>;
+          GetSuggestedUsersForExplore(category: string, limit: number): Promise<ProfileListDTO>;
+          GetTaggedSuggestions(): Promise<TaggedSuggestionDTO[]>;
+          DismissContactMatch(subjectDid: string): Promise<void>;
+          GetContactSyncStatus(): Promise<ContactSyncStatusDTO>;
+          SendContactNotification(fromDid: string, toDid: string): Promise<void>;
+          GetAgeAssuranceConfig(): Promise<AgeAssuranceConfigDTO>;
+          VerifyAccount(subjectDid: string, handle: string, displayName: string): Promise<string>;
+          RevokeAccountVerification(verificationUri: string): Promise<void>;
         };
         ChatService: {
           ListConvos(cursor: string): Promise<ChatConvoDTO[]>;
@@ -223,9 +272,12 @@ declare global {
           SendMessageWithGif(convoId: string, text: string, gifUrl: string): Promise<void>;
           SendReply(convoId: string, replyToMessageId: string, text: string, gifUrl: string): Promise<void>;
           SendMessageWithEmbed(convoId: string, text: string, embedUri: string, embedCid: string): Promise<void>;
+          SendMessageWithJoinLink(convoId: string, text: string, joinLinkCode: string): Promise<void>;
+          SendMessageBatch(convoIds: string[], text: string, embedUri: string, embedCid: string): Promise<void>;
           AddReaction(convoId: string, messageId: string, emoji: string): Promise<void>;
           RemoveReaction(convoId: string, messageId: string, emoji: string): Promise<void>;
           GetConvoForMembers(members: string[]): Promise<ChatConvoDTO>;
+          GetConvoMembers(convoId: string, cursor: string): Promise<ChatMemberListDTO>;
           GetConvoAvailability(actorOrDid: string): Promise<ChatAvailabilityDTO>;
           UpdateReadStatus(convoId: string, messageId: string): Promise<void>;
           UpdateAllRead(): Promise<number>;
@@ -240,6 +292,7 @@ declare global {
           GetUnreadCounts(): Promise<number>;
           GetChatStatus(): Promise<ChatStatusDTO>;
           ExportChatAccountData(): Promise<string>;
+          DeleteChatAccount(): Promise<void>;
           GetChatNotificationPreferences(): Promise<ChatNotificationPrefsDTO>;
           PutChatNotificationPreferences(input: ChatNotificationPrefsDTO): Promise<void>;
           CreateGroup(name: string, memberActors: string[]): Promise<ChatConvoDTO>;
@@ -256,6 +309,7 @@ declare global {
           RequestJoinGroup(codeOrUrl: string): Promise<ChatConvoDTO>;
           WithdrawGroupJoinRequest(convoId: string): Promise<void>;
           ListGroupJoinRequests(convoId: string, cursor: string): Promise<ChatJoinRequestListDTO>;
+          MarkGroupJoinRequestsRead(convoId: string): Promise<void>;
           ApproveGroupJoinRequest(convoId: string, memberDid: string): Promise<void>;
           RejectGroupJoinRequest(convoId: string, memberDid: string): Promise<void>;
           ListMutualGroups(actor: string, cursor: string): Promise<ChatConvoDTO[]>;
@@ -317,6 +371,13 @@ export interface PostSearchFilter {
   ExcludeAuthors?: string[];
   ExcludeHashtags?: string[];
   ExcludeDomains?: string[];
+  EmbeddedAtURIs?: string[];
+  ExcludeEmbeddedAtURIs?: string[];
+  ExcludeLanguages?: string[];
+  ExcludeMentions?: string[];
+  ExcludeURLs?: string[];
+  QueryLanguage?: string;
+  ReplyParentURI?: string;
   ThreadRootURI?: string;
 }
 

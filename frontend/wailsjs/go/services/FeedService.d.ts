@@ -24,6 +24,8 @@ export function GetPostThread(arg1:string,arg2:number):Promise<services.FeedDTO>
 
 export function GetPostThreadOtherV2(arg1:string):Promise<services.FeedDTO>;
 
+export function GetPostThreadSorted(arg1:string,arg2:number,arg3:string,arg4:number):Promise<services.FeedDTO>;
+
 export function GetPosts(arg1:Array<string>):Promise<services.FeedDTO>;
 
 export function GetQuotes(arg1:string,arg2:string,arg3:string):Promise<services.FeedDTO>;
@@ -36,10 +38,14 @@ export function GetSuggestedFeeds(arg1:string):Promise<services.FeedGeneratorRes
 
 export function GetTimeline(arg1:string,arg2:number):Promise<services.FeedDTO>;
 
+export function GetTrendingTopics(arg1:number):Promise<services.TrendingTopicsDTO>;
+
 export function GetTrends(arg1:number):Promise<services.TrendListDTO>;
 
 export function LikeFeedGenerator(arg1:string,arg2:string):Promise<string>;
 
 export function SendFeedInteraction(arg1:string,arg2:string,arg3:string,arg4:string):Promise<void>;
+
+export function SendFeedInteractionWithReq(arg1:string,arg2:string,arg3:string,arg4:string,arg5:string):Promise<void>;
 
 export function UnlikeFeedGenerator(arg1:string):Promise<void>;

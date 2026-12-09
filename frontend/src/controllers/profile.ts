@@ -1,5 +1,5 @@
 import { state } from '../config/state';
-import { announcePolite, announceAssertive, formatAuthor } from '../utils/a11y';
+import { announcePolite, announceAssertive, formatAuthor, isWindowActive } from '../utils/a11y';
 import { createPostArticle } from '../components/post';
 import { createListArticle } from '../components/list';
 import { confirmDialog, promptDialog, promptReportDetails } from '../utils/dialog';
@@ -171,8 +171,11 @@ export async function loadProfile(loadMore = false, keepFocus = false, silent = 
                 ${blockBtn}
                 ${labelerBtn}
                 <button id="btn-message" data-did="${res.did}" data-handle="${esc(res.handle)}" data-display-name="${esc(res.displayName || '')}" aria-label="${i18n.t('profile.messageAria')}">${i18n.t('profile.messageBtn')}</button>
+                <button id="btn-mutual-groups" data-did="${res.did}" aria-label="${esc(i18n.t('v24.mutualGroupsAria'))}">${esc(i18n.t('v24.mutualGroupsBtn'))}</button>
                 ${germBtn}
                 <button id="btn-manage-lists" data-did="${res.did}" aria-label="${i18n.t('profile.manageListsAria')}">${i18n.t('profile.manageListsBtn')}</button>
+                <button id="btn-manage-starter-packs" data-did="${res.did}" aria-label="${esc(i18n.t('v24.manageStarterPacksAria'))}">${esc(i18n.t('v24.manageStarterPacksBtn'))}</button>
+                ${state.loggedInTrustedVerifier ? `<button id="btn-verify-account" data-did="${res.did}">${esc(i18n.t('v24.verifyAccountBtn'))}</button>` : ''}
                 <button id="btn-report-user" data-did="${res.did}" aria-label="${i18n.t('profile.reportAria')}">${i18n.t('profile.reportBtn')}</button>
               `;
           } else {
@@ -283,7 +286,7 @@ export async function loadProfile(loadMore = false, keepFocus = false, silent = 
               ${verifiedByParagraphHtml}
               ${pronounsHtml}
               ${res.viewerFollowedBy ? `<p><em>${i18n.t('profile.followsYouText')}</em></p>` : ''}
-              <div id="known-followers-container" aria-live="polite" style="display:none; margin: 8px 0; padding: 8px; background: rgba(255,255,255,0.05); border-radius: 6px;"></div>
+              <div id="known-followers-container" style="display:none; margin: 8px 0; padding: 8px; background: rgba(255,255,255,0.05); border-radius: 6px;"></div>
               <p class="profile-bio">${linkify(res.description || '')}</p>
               ${profileLinksHtml}
               <p>
@@ -632,6 +635,84 @@ export async function loadProfile(loadMore = false, keepFocus = false, silent = 
                       }
                   } catch (err: unknown) {
                       announceAssertive(i18n.t('profile.manageListsError', { err: String(err) }));
+                  }
+              });
+
+              document.getElementById('btn-manage-starter-packs')?.addEventListener('click', async (e) => {
+                  e.preventDefault();
+                  e.stopPropagation();
+                  try {
+                      announcePolite(i18n.t('v24.loadingStarterPacks'));
+                      const spRes = await window.go.services.SocialService.GetStarterPacksWithMembership(res.did, "");
+                      const items = spRes?.items || [];
+                      if (items.length === 0) {
+                          announceAssertive(i18n.t('v24.noStarterPacksCreated'));
+                          return;
+                      }
+                      const options = items.map((item, i) => `${i + 1}. ${item.listItemUri ? '[✓] ' : ''}${item.starterPack.name}`).join("\n");
+                      const chosen = await promptDialog(
+                          i18n.t('v24.chooseStarterPackPrompt', { handle: res.handle, options }),
+                          "1",
+                          i18n.t('v24.manageStarterPacksBtn')
+                      );
+                      if (!chosen) return;
+                      const idx = parseInt(chosen, 10) - 1;
+                      if (idx < 0 || idx >= items.length) {
+                          announceAssertive(i18n.t('profile.invalidOption'));
+                          return;
+                      }
+                      const selected = items[idx];
+                      if (selected.listItemUri) {
+                          await window.go.services.SocialService.RemoveUserFromList(selected.listItemUri);
+                          announceAssertive(i18n.t('v24.removedFromStarterPackSuccess', { handle: res.handle, name: selected.starterPack.name }));
+                      } else if (selected.starterPack.listUri) {
+                          await window.go.services.SocialService.AddUserToList(selected.starterPack.listUri, res.did);
+                          announceAssertive(i18n.t('v24.addedToStarterPackSuccess', { handle: res.handle, name: selected.starterPack.name }));
+                      }
+                  } catch (err: unknown) {
+                      announceAssertive(String(err));
+                  }
+              });
+
+              document.getElementById('btn-mutual-groups')?.addEventListener('click', async (e) => {
+                  e.preventDefault();
+                  e.stopPropagation();
+                  try {
+                      const groups = await window.go.services.ChatService.ListMutualGroups(res.did, "");
+                      if (!groups || groups.length === 0) {
+                          announceAssertive(i18n.t('v24.noMutualGroups'));
+                          return;
+                      }
+                      const options = groups.map((g, i) => `${i + 1}. ${g.groupName || g.id}`).join("\n");
+                      const chosen = await promptDialog(
+                          i18n.t('v24.mutualGroupsPrompt', { handle: res.handle, options }),
+                          "1",
+                          i18n.t('v24.mutualGroupsBtn')
+                      );
+                      if (!chosen) return;
+                      const idx = parseInt(chosen, 10) - 1;
+                      if (idx >= 0 && idx < groups.length) {
+                          const targetGroup = groups[idx];
+                          state.tabStates['chat'].loaded = true;
+                          switchTab('chat');
+                          openChatConvo(targetGroup.id, targetGroup.groupName || targetGroup.id, false, Boolean(targetGroup.muted), targetGroup);
+                      }
+                  } catch (err: unknown) {
+                      announceAssertive(String(err));
+                  }
+              });
+
+              document.getElementById('btn-verify-account')?.addEventListener('click', async (e) => {
+                  e.preventDefault();
+                  e.stopPropagation();
+                  if (await confirmDialog(i18n.t('v24.verifyAccountConfirm', { handle: res.handle }), i18n.t('v24.verifyAccountBtn'))) {
+                      try {
+                          await window.go.services.SocialService.VerifyAccount(res.did, res.handle, res.displayName || res.handle);
+                          announceAssertive(i18n.t('v24.verifyAccountSuccess', { handle: res.handle }));
+                          loadProfile(false, true);
+                      } catch (err: unknown) {
+                          announceAssertive(String(err));
+                      }
                   }
               });
           } else {
@@ -984,7 +1065,7 @@ export async function loadProfile(loadMore = false, keepFocus = false, silent = 
     state.tabStates['profile'].loaded = true;
     state.tabStates['profile'].lastHandle = state.currentHandle;
     if (!silent) announcePolite(i18n.t('profile.profileLoaded', { count: state.currentPosts.length.toString() }));
-    if (!loadMore && state.currentPosts.length > 0) {
+    if (!loadMore && state.currentPosts.length > 0 && isWindowActive()) {
         const focused = await restoreFocusAfterReload({
             tab: 'profile',
             targetUri: keepFocus ? targetUri : "",
@@ -994,7 +1075,9 @@ export async function loadProfile(loadMore = false, keepFocus = false, silent = 
         });
         if (!focused && state.focusedPostIndex === -1) {
             state.focusedPostIndex = 0;
-            state.currentPosts[0].focus();
+            if (isWindowActive() && !document.querySelector('dialog[open]')) {
+                state.currentPosts[0].focus();
+            }
         }
     }
   } catch (err: unknown) { console.error(err); announceAssertive(i18n.t('profile.loadProfileError')); } 

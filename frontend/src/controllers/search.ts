@@ -6,14 +6,51 @@ import { switchTab } from './tabs';
 import { i18n } from '../utils/i18n';
 import type { PostView, ProfileDTO, StarterPackDTO } from '../types/dto';
 
-let lastSearchV2Flags = {
+let lastSearchV2Flags: {
+    Following: boolean;
+    HasMedia: boolean;
+    HasVideo: boolean;
+    ExcludeReplies: boolean;
+    RepliesOnly: boolean;
+    AllTime: boolean;
+    EmbeddedAtURIs: string[];
+    ExcludeEmbeddedAtURIs: string[];
+    ExcludeLanguages: string[];
+    ExcludeMentions: string[];
+    ExcludeURLs: string[];
+    ExcludeAuthors: string[];
+    ExcludeHashtags: string[];
+    ExcludeDomains: string[];
+    QueryLanguage: string;
+    ReplyParentURI: string;
+} = {
     Following: false,
     HasMedia: false,
     HasVideo: false,
     ExcludeReplies: false,
     RepliesOnly: false,
     AllTime: false,
+    EmbeddedAtURIs: [],
+    ExcludeEmbeddedAtURIs: [],
+    ExcludeLanguages: [],
+    ExcludeMentions: [],
+    ExcludeURLs: [],
+    ExcludeAuthors: [],
+    ExcludeHashtags: [],
+    ExcludeDomains: [],
+    QueryLanguage: '',
+    ReplyParentURI: '',
 };
+
+function splitCsvInput(id: string, stripPrefix = ''): string[] {
+    const el = document.getElementById(id) as HTMLInputElement | null;
+    if (!el || !el.value.trim()) return [];
+    return el.value
+        .split(',')
+        .map(s => s.trim())
+        .map(s => (stripPrefix && s.startsWith(stripPrefix) ? s.slice(stripPrefix.length) : s))
+        .filter(Boolean);
+}
 
 function createSearchProfileArticle(prof: ProfileDTO): HTMLElement {
     const div = document.createElement('article');
@@ -231,6 +268,16 @@ export function setupSearch() {
                         ExcludeReplies: (document.getElementById('search-exclude-replies') as HTMLInputElement | null)?.checked === true,
                         RepliesOnly: (document.getElementById('search-replies-only') as HTMLInputElement | null)?.checked === true,
                         AllTime: (document.getElementById('search-all-time') as HTMLInputElement | null)?.checked === true,
+                        EmbeddedAtURIs: splitCsvInput('search-embedded-uris'),
+                        ExcludeEmbeddedAtURIs: splitCsvInput('search-exclude-embedded-uris'),
+                        ExcludeLanguages: splitCsvInput('search-exclude-langs'),
+                        ExcludeMentions: splitCsvInput('search-exclude-mentions', '@'),
+                        ExcludeURLs: splitCsvInput('search-exclude-urls'),
+                        ExcludeAuthors: splitCsvInput('search-exclude-authors', '@'),
+                        ExcludeHashtags: splitCsvInput('search-exclude-hashtags', '#'),
+                        ExcludeDomains: splitCsvInput('search-exclude-domains'),
+                        QueryLanguage: (document.getElementById('search-query-lang') as HTMLInputElement | null)?.value.trim() || '',
+                        ReplyParentURI: (document.getElementById('search-reply-parent') as HTMLInputElement | null)?.value.trim() || '',
                     };
 
                     state.searchLastLang = lang;

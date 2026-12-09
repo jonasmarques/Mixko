@@ -26,6 +26,10 @@ export function CreateGroupJoinLink(arg1, arg2) {
   return window['go']['services']['ChatService']['CreateGroupJoinLink'](arg1, arg2);
 }
 
+export function DeleteChatAccount() {
+  return window['go']['services']['ChatService']['DeleteChatAccount']();
+}
+
 export function DeleteMessage(arg1, arg2) {
   return window['go']['services']['ChatService']['DeleteMessage'](arg1, arg2);
 }
@@ -78,6 +82,10 @@ export function GetConvoLog(arg1) {
   return window['go']['services']['ChatService']['GetConvoLog'](arg1);
 }
 
+export function GetConvoMembers(arg1, arg2) {
+  return window['go']['services']['ChatService']['GetConvoMembers'](arg1, arg2);
+}
+
 export function GetMessages(arg1, arg2) {
   return window['go']['services']['ChatService']['GetMessages'](arg1, arg2);
 }
@@ -108,6 +116,10 @@ export function ListMutualGroups(arg1, arg2) {
 
 export function LockConvo(arg1) {
   return window['go']['services']['ChatService']['LockConvo'](arg1);
+}
+
+export function MarkGroupJoinRequestsRead(arg1) {
+  return window['go']['services']['ChatService']['MarkGroupJoinRequestsRead'](arg1);
 }
 
 export function MuteConvo(arg1) {
@@ -142,12 +154,20 @@ export function SendMessage(arg1, arg2) {
   return window['go']['services']['ChatService']['SendMessage'](arg1, arg2);
 }
 
+export function SendMessageBatch(arg1, arg2, arg3, arg4) {
+  return window['go']['services']['ChatService']['SendMessageBatch'](arg1, arg2, arg3, arg4);
+}
+
 export function SendMessageWithEmbed(arg1, arg2, arg3, arg4) {
   return window['go']['services']['ChatService']['SendMessageWithEmbed'](arg1, arg2, arg3, arg4);
 }
 
 export function SendMessageWithGif(arg1, arg2, arg3) {
   return window['go']['services']['ChatService']['SendMessageWithGif'](arg1, arg2, arg3);
+}
+
+export function SendMessageWithJoinLink(arg1, arg2, arg3) {
+  return window['go']['services']['ChatService']['SendMessageWithJoinLink'](arg1, arg2, arg3);
 }
 
 export function SendReply(arg1, arg2, arg3, arg4) {

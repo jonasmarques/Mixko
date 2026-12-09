@@ -91,9 +91,6 @@ func (a *App) startup(ctx context.Context) {
 	// calls are cancelled on shutdown.
 	a.atClient.SetAppContext(ctx)
 
-	// Force window to foreground
-	runtime.WindowShow(ctx)
-
 	// Start background sync
 	a.Sync.Start(ctx)
 }

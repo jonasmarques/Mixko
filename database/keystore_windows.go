@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"runtime"
 	"syscall"
 	"unsafe"
 )
@@ -90,15 +91,18 @@ func (s *dpapiKeyStore) Save(key []byte) error {
 }
 
 func dpapiProtect(plain []byte) ([]byte, error) {
+	in := newBlob(plain)
 	var out dataBlob
 	// CryptProtectData(pDataIn, szDataDescr, pOptionalEntropy, pvReserved,
 	//                  pPromptStruct, dwFlags, pDataOut)
 	r, _, err := procCryptProtectData.Call(
-		uintptr(unsafe.Pointer(newBlob(plain))),
+		uintptr(unsafe.Pointer(in)),
 		0, 0, 0, 0,
 		cryptProtectUIForbidden,
 		uintptr(unsafe.Pointer(&out)),
 	)
+	runtime.KeepAlive(in)
+	runtime.KeepAlive(plain)
 	if r == 0 {
 		return nil, fmt.Errorf("CryptProtectData failed: %w", err)
 	}
@@ -107,13 +111,16 @@ func dpapiProtect(plain []byte) ([]byte, error) {
 }
 
 func dpapiUnprotect(blob []byte) ([]byte, error) {
+	in := newBlob(blob)
 	var out dataBlob
 	r, _, err := procCryptUnprotectData.Call(
-		uintptr(unsafe.Pointer(newBlob(blob))),
+		uintptr(unsafe.Pointer(in)),
 		0, 0, 0, 0,
 		cryptProtectUIForbidden,
 		uintptr(unsafe.Pointer(&out)),
 	)
+	runtime.KeepAlive(in)
+	runtime.KeepAlive(blob)
 	if r == 0 {
 		return nil, fmt.Errorf("CryptUnprotectData failed: %w", err)
 	}

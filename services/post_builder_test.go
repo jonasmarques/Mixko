@@ -1,7 +1,12 @@
 package services
 
 import (
+	"bytes"
+	"encoding/base64"
 	"encoding/json"
+	"image"
+	"image/color"
+	"image/png"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -708,5 +713,140 @@ func TestBuildDraftRecordSupportsMultiPostThreads(t *testing.T) {
 	}
 	if len(draft.PostgateEmbeddingRules) != 1 {
 		t.Errorf("len(draft.PostgateEmbeddingRules) = %d, want 1", len(draft.PostgateEmbeddingRules))
+	}
+}
+
+func makeSamplePNGDataURL(t *testing.T, width, height int) string {
+	t.Helper()
+	img := image.NewRGBA(image.Rect(0, 0, width, height))
+	img.Set(0, 0, color.RGBA{R: 120, G: 180, B: 240, A: 255})
+	var buf bytes.Buffer
+	if err := png.Encode(&buf, img); err != nil {
+		t.Fatalf("png.Encode: %v", err)
+	}
+	return "data:image/png;base64," + base64.StdEncoding.EncodeToString(buf.Bytes())
+}
+
+func TestCreatePostGallerySetsRequiredAspectRatio(t *testing.T) {
+	const blobCID = "bafkreibnp4mb24hfsxxw3o5whyhscapwq53idmyttku54muspyov35gb2a"
+	var galleryEmbed struct {
+		Type  string `json:"$type"`
+		Items []struct {
+			Type        string `json:"$type"`
+			Alt         string `json:"alt"`
+			AspectRatio *struct {
+				Width  int64 `json:"width"`
+				Height int64 `json:"height"`
+			} `json:"aspectRatio"`
+		} `json:"items"`
+	}
+
+	mgr := stubClient(t, func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		switch r.URL.Path {
+		case "/xrpc/com.atproto.repo.uploadBlob":
+			w.Write([]byte(`{"blob":{"$type":"blob","ref":{"$link":"` + blobCID + `"},"mimeType":"image/jpeg","size":128}}`))
+		case "/xrpc/com.atproto.repo.createRecord":
+			var req struct {
+				Record struct {
+					Embed json.RawMessage `json:"embed"`
+				} `json:"record"`
+			}
+			body, _ := io.ReadAll(r.Body)
+			if err := json.Unmarshal(body, &req); err != nil {
+				t.Fatalf("unmarshal createRecord: %v", err)
+			}
+			if err := json.Unmarshal(req.Record.Embed, &galleryEmbed); err != nil {
+				t.Fatalf("unmarshal gallery embed: %v", err)
+			}
+			w.Write([]byte(`{"uri":"at://did:plc:me/app.bsky.feed.post/gal1","cid":"cid-gal1"}`))
+		default:
+			t.Errorf("unexpected call %s", r.URL.Path)
+			w.WriteHeader(http.StatusNotFound)
+		}
+	})
+
+	imgData := makeSamplePNGDataURL(t, 320, 200)
+	images := []string{imgData, imgData, imgData, imgData, imgData}
+	alts := []string{"a1", "a2", "a3", "a4", "a5"}
+
+	svc := NewPostBuilderService(mgr)
+	if _, err := svc.CreatePost("gallery post", "", "", "", "", images, alts, "", "", "", "pt", "everyone", "", 0, 0, nil, nil, "", ""); err != nil {
+		t.Fatalf("CreatePost gallery: %v", err)
+	}
+	if galleryEmbed.Type != "app.bsky.embed.gallery" {
+		t.Fatalf("embed.$type = %q, want app.bsky.embed.gallery", galleryEmbed.Type)
+	}
+	if len(galleryEmbed.Items) != 5 {
+		t.Fatalf("len(items) = %d, want 5", len(galleryEmbed.Items))
+	}
+	for i, item := range galleryEmbed.Items {
+		if item.AspectRatio == nil || item.AspectRatio.Width != 320 || item.AspectRatio.Height != 200 {
+			t.Errorf("item[%d].aspectRatio = %+v, want 320x200", i, item.AspectRatio)
+		}
+	}
+}
+
+func TestBuildFullDraftRecordAndGetVideoUploadStatus(t *testing.T) {
+	draft := buildFullDraftRecord(&DraftInputDTO{
+		Posts:           []string{"Draft post with media"},
+		Langs:           []string{"pt"},
+		DeviceID:        "dev-123",
+		DeviceName:      "Mixko Desktop",
+		DisableQuotes:   true,
+		ThreadgateAllow: []string{"followers"},
+		Images: []DraftImageEmbedDTO{
+			{LocalPath: "a.png", Alt: "A"},
+			{LocalPath: "b.png", Alt: "B"},
+			{LocalPath: "c.png", Alt: "C"},
+			{LocalPath: "d.png", Alt: "D"},
+			{LocalPath: "e.png", Alt: "E"},
+		},
+		Videos: []DraftVideoEmbedDTO{
+			{LocalPath: "clip.mp4", Alt: "Clip", Captions: []DraftVideoCaptionDTO{{Lang: "pt", Content: "WEBVTT\n\n00:00.000 --> 00:01.000\nOi"}}},
+		},
+		Externals: []DraftExternalEmbedDTO{{URI: "https://example.com"}},
+		Records:   []DraftRecordEmbedDTO{{URI: "at://did:plc:x/app.bsky.feed.post/1", CID: "cid1"}},
+	})
+	if draft.DeviceId == nil || *draft.DeviceId != "dev-123" || draft.DeviceName == nil || *draft.DeviceName != "Mixko Desktop" {
+		t.Fatalf("unexpected device metadata: %+v", draft)
+	}
+	if draft.Posts[0].EmbedGallery == nil || len(draft.Posts[0].EmbedGallery.Items) != 5 {
+		t.Fatalf("expected gallery embed with 5 items, got %+v", draft.Posts[0].EmbedGallery)
+	}
+	if len(draft.Posts[0].EmbedVideos) != 1 || len(draft.Posts[0].EmbedVideos[0].Captions) != 1 {
+		t.Fatalf("expected video embed with captions, got %+v", draft.Posts[0].EmbedVideos)
+	}
+	if len(draft.Posts[0].EmbedExternals) != 1 || len(draft.Posts[0].EmbedRecords) != 1 {
+		t.Fatalf("expected external and record embeds, got ext=%d rec=%d", len(draft.Posts[0].EmbedExternals), len(draft.Posts[0].EmbedRecords))
+	}
+
+	videoSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		if r.URL.Path == "/xrpc/app.bsky.video.getUploadStatus" {
+			w.Write([]byte(`{"jobId":"job-42","state":"UPLOADING","partCount":4,"partSizeBytes":5242880,"receivedParts":[1,2],"expiresAt":"2026-12-10T00:00:00Z"}`))
+			return
+		}
+		w.WriteHeader(http.StatusNotFound)
+	}))
+	t.Cleanup(videoSrv.Close)
+
+	mgr := stubClient(t, func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		if r.URL.Path == "/xrpc/com.atproto.server.getServiceAuth" {
+			w.Write([]byte(`{"token":"vid-jwt"}`))
+			return
+		}
+		w.WriteHeader(http.StatusNotFound)
+	})
+
+	svc := NewPostBuilderService(mgr)
+	svc.videoServiceHost = videoSrv.URL
+	st, err := svc.GetVideoUploadStatus("job-42")
+	if err != nil {
+		t.Fatalf("GetVideoUploadStatus: %v", err)
+	}
+	if st.JobID != "job-42" || st.PartCount != 4 || len(st.ReceivedParts) != 2 {
+		t.Fatalf("unexpected upload status: %+v", st)
 	}
 }

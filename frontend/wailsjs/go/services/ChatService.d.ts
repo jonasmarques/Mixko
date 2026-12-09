@@ -14,6 +14,8 @@ export function CreateGroup(arg1:string,arg2:Array<string>):Promise<services.Cha
 
 export function CreateGroupJoinLink(arg1:string,arg2:boolean):Promise<services.ChatGroupJoinLinkDTO>;
 
+export function DeleteChatAccount():Promise<void>;
+
 export function DeleteMessage(arg1:string,arg2:string):Promise<void>;
 
 export function DisableGroupJoinLink(arg1:string):Promise<services.ChatGroupJoinLinkDTO>;
@@ -40,6 +42,8 @@ export function GetConvoForMembers(arg1:Array<string>):Promise<services.ChatConv
 
 export function GetConvoLog(arg1:string):Promise<string>;
 
+export function GetConvoMembers(arg1:string,arg2:string):Promise<services.ChatMemberListDTO>;
+
 export function GetMessages(arg1:string,arg2:string):Promise<services.ChatMessagesDTO>;
 
 export function GetUnreadCounts():Promise<number>;
@@ -55,6 +59,8 @@ export function ListGroupJoinRequests(arg1:string,arg2:string):Promise<services.
 export function ListMutualGroups(arg1:string,arg2:string):Promise<Array<services.ChatConvoDTO>>;
 
 export function LockConvo(arg1:string):Promise<services.ChatConvoDTO>;
+
+export function MarkGroupJoinRequestsRead(arg1:string):Promise<void>;
 
 export function MuteConvo(arg1:string):Promise<void>;
 
@@ -72,9 +78,13 @@ export function RequestJoinGroup(arg1:string):Promise<services.ChatConvoDTO>;
 
 export function SendMessage(arg1:string,arg2:string):Promise<void>;
 
+export function SendMessageBatch(arg1:Array<string>,arg2:string,arg3:string,arg4:string):Promise<void>;
+
 export function SendMessageWithEmbed(arg1:string,arg2:string,arg3:string,arg4:string):Promise<void>;
 
 export function SendMessageWithGif(arg1:string,arg2:string,arg3:string):Promise<void>;
+
+export function SendMessageWithJoinLink(arg1:string,arg2:string,arg3:string):Promise<void>;
 
 export function SendReply(arg1:string,arg2:string,arg3:string,arg4:string):Promise<void>;
 

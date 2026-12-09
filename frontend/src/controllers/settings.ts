@@ -260,9 +260,28 @@ export async function hydrateStartupPreferences(): Promise<void> {
         localStorage.setItem('postThreadgate', normalized === 'everybody' ? 'everyone' : normalized);
     }
     if (defDisQuotesCb) defDisQuotesCb.checked = Boolean(prefs.defaultDisableQuotes);
+    state.defaultDisableQuotes = Boolean(prefs.defaultDisableQuotes);
 
     const interestsInput = document.getElementById('setting-interests-input') as HTMLInputElement | null;
     if (interestsInput) interestsInput.value = (prefs.interests || []).join(', ');
+
+    const birthInput = document.getElementById('setting-birth-date') as HTMLInputElement | null;
+    if (birthInput && prefs.birthDate) {
+        birthInput.value = prefs.birthDate.slice(0, 10);
+    }
+    const ageSummaryEl = document.getElementById('declared-age-summary');
+    if (ageSummaryEl) {
+        const flags: string[] = [];
+        if (prefs.declaredAgeOver18) flags.push('18+');
+        else if (prefs.declaredAgeOver16) flags.push('16+');
+        else if (prefs.declaredAgeOver13) flags.push('13+');
+        ageSummaryEl.textContent = flags.length > 0 ? i18n.t('v24.declaredAgeSummary', { age: flags[0] }) : '';
+    }
+
+    const liveHideAllCb = document.getElementById('setting-live-hide-all') as HTMLInputElement | null;
+    if (liveHideAllCb) liveHideAllCb.checked = Boolean(prefs.liveEventHideAllFeeds);
+    const liveHiddenFeedsInput = document.getElementById('setting-live-hidden-feeds') as HTMLInputElement | null;
+    if (liveHiddenFeedsInput) liveHiddenFeedsInput.value = (prefs.liveEventHiddenFeedIds || []).join(', ');
 }
 
 export async function loadSettings() {
@@ -383,6 +402,23 @@ export async function loadSettings() {
             } catch (notifErr) {
                 console.error("Error loading notification preferences:", notifErr);
             }
+            try {
+                if (window.go.services.ChatService.GetChatNotificationPreferences) {
+                    const chatPrefs = await window.go.services.ChatService.GetChatNotificationPreferences();
+                    if (chatPrefs) {
+                        const chatPushEl = document.getElementById('notif-push-chat') as HTMLInputElement | null;
+                        const chatIncludeEl = document.getElementById('notif-include-chat') as HTMLSelectElement | null;
+                        const reqPushEl = document.getElementById('notif-push-chat-req') as HTMLInputElement | null;
+                        const reqIncludeEl = document.getElementById('notif-include-chat-req') as HTMLSelectElement | null;
+                        if (chatPushEl) chatPushEl.checked = Boolean(chatPrefs.chatPush);
+                        if (chatIncludeEl && chatPrefs.chatInclude) chatIncludeEl.value = chatPrefs.chatInclude;
+                        if (reqPushEl) reqPushEl.checked = Boolean(chatPrefs.chatRequestPush);
+                        if (reqIncludeEl && chatPrefs.chatRequestInclude) reqIncludeEl.value = chatPrefs.chatRequestInclude;
+                    }
+                }
+            } catch (chatNotifErr) {
+                console.error("Error loading chat notification preferences:", chatNotifErr);
+            }
         };
 
         const loadChatDecl = async () => {
@@ -437,6 +473,54 @@ export async function loadSettings() {
             }
         };
 
+        const loadGermDecl = async () => {
+            try {
+                if (window.go.services.SocialService.GetGermDeclaration) {
+                    const decl = await window.go.services.SocialService.GetGermDeclaration();
+                    const policySel = document.getElementById('setting-germ-show-button') as HTMLSelectElement | null;
+                    const urlInput = document.getElementById('setting-germ-url') as HTMLInputElement | null;
+                    if (policySel && decl?.showButtonTo) {
+                        policySel.value = decl.showButtonTo;
+                    }
+                    if (urlInput && decl?.messageMeUrl !== undefined) {
+                        urlInput.value = decl.messageMeUrl || '';
+                    }
+                }
+            } catch (germErr) {
+                console.error("Error loading Germ declaration:", germErr);
+            }
+        };
+
+        const renderHiddenPosts = () => {
+            const hiddenDiv = document.getElementById('hidden-posts-container');
+            if (!hiddenDiv) return;
+            hiddenDiv.innerHTML = '';
+            const hiddenUris = state.hiddenPostUris || [];
+            if (hiddenUris.length === 0) {
+                hiddenDiv.innerHTML = `<p style="font-size:0.9em; color:#888;">${esc(i18n.t('v24.noHiddenPosts'))}</p>`;
+                return;
+            }
+            hiddenUris.forEach((uri: string) => {
+                const row = document.createElement('div');
+                row.style.cssText = 'display:flex; justify-content:space-between; align-items:center; gap:8px; padding:6px; border-bottom:1px solid #444;';
+                row.innerHTML = `<span style="word-break:break-all; font-size:0.85em;">${esc(uri)}</span><button type="button">${esc(i18n.t('v24.unhidePostBtn'))}</button>`;
+                row.querySelector('button')?.addEventListener('click', async () => {
+                    try {
+                        await window.go.services.SocialService.UnhidePostForMe(uri);
+                        state.hiddenPostUris = state.hiddenPostUris.filter((u: string) => u !== uri);
+                        row.remove();
+                        if (state.hiddenPostUris.length === 0) {
+                            hiddenDiv.innerHTML = `<p style="font-size:0.9em; color:#888;">${esc(i18n.t('v24.noHiddenPosts'))}</p>`;
+                        }
+                        announceAssertive(i18n.t('v24.unhidePostSuccess'));
+                    } catch (err: unknown) {
+                        announceAssertive(String(err));
+                    }
+                });
+                hiddenDiv.appendChild(row);
+            });
+        };
+
         const loadAccounts = async () => {
             const accountsListDiv = document.getElementById('settings-accounts-list');
             if (!accountsListDiv) return;
@@ -452,8 +536,9 @@ export async function loadSettings() {
                     row.style.border = '1px solid #444';
                     row.style.borderRadius = '6px';
                     const badge = acc.isActive ? ` <strong>(${esc(i18n.t('extended.activeAccountBadge'))})</strong>` : '';
+                    const authBadge = acc.authType === 'oauth' ? ' <small>[OAuth 2.0]</small>' : '';
                     row.innerHTML = `
-                        <span>@${esc(acc.handle)}${badge}</span>
+                        <span>@${esc(acc.handle)}${authBadge}${badge}</span>
                         <div style="display:flex; gap:6px;">
                             ${!acc.isActive ? `<button type="button" class="btn-switch-acc" data-did="${esc(acc.did)}">${esc(i18n.t('extended.switchAccountBtn'))}</button>` : ''}
                             <button type="button" class="btn-remove-acc" data-did="${esc(acc.did)}">${esc(i18n.t('extended.removeAccountBtn'))}</button>
@@ -485,6 +570,12 @@ export async function loadSettings() {
                     });
                     row.querySelector('.btn-remove-acc')?.addEventListener('click', async () => {
                         try {
+                            if (acc.isActive && window.go.services.AuthService.Logout) {
+                                await window.go.services.AuthService.Logout();
+                                announceAssertive(i18n.t('v24.logoutSuccess'));
+                                window.location.reload();
+                                return;
+                            }
                             await window.go.services.AuthService.RemoveAccount(acc.did);
                             announceAssertive(i18n.t('extended.removedAccountMsg'));
                             await loadSettings();
@@ -628,17 +719,29 @@ export async function loadSettings() {
 
         const loadAgeAssurance = async () => {
             const ageStatusEl = document.getElementById('age-assurance-status');
-            if (!ageStatusEl) return;
-            try {
-                const ageState = await window.go.services.SocialService.GetAgeAssuranceState("", "");
-                if (ageState) {
-                    ageStatusEl.textContent = i18n.t('sec2.ageAssuranceStatusLabel', {
-                        status: ageState.status || '-',
-                        access: ageState.access || '-'
-                    });
+            if (ageStatusEl) {
+                try {
+                    const ageState = await window.go.services.SocialService.GetAgeAssuranceState("", "");
+                    if (ageState) {
+                        ageStatusEl.textContent = i18n.t('sec2.ageAssuranceStatusLabel', {
+                            status: ageState.status || '-',
+                            access: ageState.access || '-'
+                        });
+                    }
+                } catch {
+                    ageStatusEl.textContent = '';
                 }
-            } catch {
-                ageStatusEl.textContent = '';
+            }
+            const contactSyncEl = document.getElementById('contact-sync-status');
+            if (contactSyncEl && window.go.services.SocialService.GetContactSyncStatus) {
+                try {
+                    const st = await window.go.services.SocialService.GetContactSyncStatus();
+                    contactSyncEl.textContent = st?.synced
+                        ? i18n.t('v24.contactSyncStatusLabel', { count: String(st.matchesCount || 0), date: (st.syncedAt || '').slice(0, 10) })
+                        : i18n.t('v24.contactSyncStatusNone');
+                } catch {
+                    contactSyncEl.textContent = '';
+                }
             }
         };
 
@@ -651,6 +754,7 @@ export async function loadSettings() {
             loadChatDecl(),
             loadNotifDecl(),
             loadContentVisDecl(),
+            loadGermDecl(),
             loadAccounts(),
             loadAppPasswords(),
             loadMutedLists(),
@@ -662,6 +766,7 @@ export async function loadSettings() {
         if (results[0].status === 'rejected') {
             throw results[0].reason;
         }
+        renderHiddenPosts();
 
         state.tabStates['settings'].loaded = true;
         state.tabStates['settings'].loadedAt = Date.now();
@@ -809,6 +914,7 @@ export function setupSettings() {
                         rules.length > 0 ? rules : ['everybody'],
                         Boolean(defDisQuotesCb?.checked)
                     );
+                    state.defaultDisableQuotes = Boolean(defDisQuotesCb?.checked);
                     localStorage.setItem('postThreadgate', val === 'everybody' ? 'everyone' : val);
                 }
 
@@ -818,8 +924,45 @@ export function setupSettings() {
                     await window.go.services.SocialService.UpdateInterests(tags);
                 }
 
+                const birthInput = document.getElementById('setting-birth-date') as HTMLInputElement | null;
+                if (birthInput && birthInput.value.trim() && window.go.services.SocialService.UpdatePersonalDetails) {
+                    try {
+                        await window.go.services.SocialService.UpdatePersonalDetails(birthInput.value.trim());
+                    } catch (bdErr) {
+                        console.error("Error updating birth date:", bdErr);
+                    }
+                }
+
+                const liveHideAllCb = document.getElementById('setting-live-hide-all') as HTMLInputElement | null;
+                const liveHiddenFeedsInput = document.getElementById('setting-live-hidden-feeds') as HTMLInputElement | null;
+                if (liveHideAllCb && window.go.services.SocialService.UpdateLiveEventPreferences) {
+                    const hiddenIds = liveHiddenFeedsInput ? liveHiddenFeedsInput.value.split(',').map(s => s.trim()).filter(Boolean) : [];
+                    try {
+                        await window.go.services.SocialService.UpdateLiveEventPreferences(liveHideAllCb.checked, hiddenIds);
+                    } catch (liveErr) {
+                        console.error("Error updating live event preferences:", liveErr);
+                    }
+                }
+
                 const notifPrefs = getNotificationPreferencesFromDOM();
                 await window.go.services.NotificationsService.PutNotificationPreferences(notifPrefs);
+
+                if (window.go.services.ChatService.PutChatNotificationPreferences) {
+                    const chatPushEl = document.getElementById('notif-push-chat') as HTMLInputElement | null;
+                    const chatIncludeEl = document.getElementById('notif-include-chat') as HTMLSelectElement | null;
+                    const reqPushEl = document.getElementById('notif-push-chat-req') as HTMLInputElement | null;
+                    const reqIncludeEl = document.getElementById('notif-include-chat-req') as HTMLSelectElement | null;
+                    try {
+                        await window.go.services.ChatService.PutChatNotificationPreferences({
+                            chatPush: chatPushEl ? chatPushEl.checked : true,
+                            chatInclude: chatIncludeEl ? chatIncludeEl.value : 'all',
+                            chatRequestPush: reqPushEl ? reqPushEl.checked : true,
+                            chatRequestInclude: reqIncludeEl ? reqIncludeEl.value : 'all',
+                        });
+                    } catch (chatNotifSaveErr) {
+                        console.error("Error updating chat notification preferences:", chatNotifSaveErr);
+                    }
+                }
 
                 const chatAllowSelect = document.getElementById('setting-chat-allow-incoming') as HTMLSelectElement | null;
                 const grpAllowSelect = document.getElementById('setting-chat-allow-group-invites') as HTMLSelectElement | null;
@@ -850,6 +993,20 @@ export function setupSettings() {
                         await window.go.services.SocialService.UpdateContentVisibilityDeclaration(hideAlgoCb.checked);
                     } catch (visErr) {
                         console.error("Error updating content visibility declaration:", visErr);
+                    }
+                }
+
+                const germPolicySel = document.getElementById('setting-germ-show-button') as HTMLSelectElement | null;
+                const germUrlInput = document.getElementById('setting-germ-url') as HTMLInputElement | null;
+                if (germPolicySel && germUrlInput && window.go.services.SocialService.UpdateGermDeclaration) {
+                    const germPolicy = germPolicySel.value || 'none';
+                    const germUrl = germUrlInput.value.trim();
+                    if (germPolicy !== 'none' || germUrl !== '') {
+                        try {
+                            await window.go.services.SocialService.UpdateGermDeclaration(germPolicy, germUrl);
+                        } catch (germSaveErr) {
+                            console.error("Error updating Germ declaration:", germSaveErr);
+                        }
                     }
                 }
 
@@ -1059,6 +1216,61 @@ export function setupSettings() {
         });
     }
 
+    const btnExportChatData = document.getElementById('btn-export-chat-data');
+    if (btnExportChatData) {
+        btnExportChatData.addEventListener('click', async () => {
+            try {
+                announcePolite(i18n.t('v24.exportingChatDataMsg'));
+                const jsonl = await window.go.services.ChatService.ExportChatAccountData();
+                if (jsonl) {
+                    const blob = new Blob([jsonl], { type: 'application/x-ndjson' });
+                    const url = URL.createObjectURL(blob);
+                    const a = document.createElement('a');
+                    a.href = url;
+                    a.download = `mixko-chat-export-${Date.now()}.jsonl`;
+                    a.click();
+                    URL.revokeObjectURL(url);
+                    announceAssertive(i18n.t('v24.exportChatDataSuccess'));
+                }
+            } catch (err: unknown) {
+                announceAssertive(String(err));
+            }
+        });
+    }
+
+    const btnCheckChatStatus = document.getElementById('btn-check-chat-status');
+    if (btnCheckChatStatus) {
+        btnCheckChatStatus.addEventListener('click', async () => {
+            try {
+                const st = await window.go.services.ChatService.GetChatStatus();
+                if (st) {
+                    announceAssertive(i18n.t('v24.chatStatusMsg', {
+                        disabled: st.chatDisabled ? i18n.t('v24.yes') : i18n.t('v24.no'),
+                        canGroups: st.canCreateGroups ? i18n.t('v24.yes') : i18n.t('v24.no'),
+                        limit: String(st.groupMemberLimit || 50),
+                    }));
+                }
+            } catch (err: unknown) {
+                announceAssertive(String(err));
+            }
+        });
+    }
+
+    const btnLogoutAccount = document.getElementById('btn-logout-account');
+    if (btnLogoutAccount) {
+        btnLogoutAccount.addEventListener('click', async () => {
+            if (await confirmDialog(i18n.t('v24.logoutConfirm'), i18n.t('v24.logoutBtn'))) {
+                try {
+                    await window.go.services.AuthService.Logout();
+                    announceAssertive(i18n.t('v24.logoutSuccess'));
+                    window.location.reload();
+                } catch (err: unknown) {
+                    announceAssertive(String(err));
+                }
+            }
+        });
+    }
+
     const btnCheckStatus = document.getElementById('btn-check-account-status');
     if (btnCheckStatus) {
         btnCheckStatus.addEventListener('click', async () => {
@@ -1092,6 +1304,154 @@ export function setupSettings() {
             }
         });
     }
+
+    document.getElementById('btn-refresh-identity')?.addEventListener('click', async () => {
+        try {
+            const info = await window.go.services.AuthService.RefreshIdentity('');
+            if (info) {
+                announceAssertive(i18n.t('v24.refreshIdentitySuccess', {
+                    handle: info.handle || state.loggedInHandle,
+                    did: info.did || state.loggedInDid,
+                    pds: info.pds || '-',
+                }));
+            }
+        } catch (err: unknown) {
+            announceAssertive(String(err));
+        }
+    });
+
+    document.getElementById('btn-confirm-email')?.addEventListener('click', async () => {
+        try {
+            await window.go.services.AuthService.RequestEmailConfirmation();
+            announceAssertive(i18n.t('v24.confirmEmailSent'));
+            const email = await promptDialog(i18n.t('v24.confirmEmailAddressPrompt'), '', i18n.t('v24.confirmEmailBtn'));
+            if (!email || !email.trim()) return;
+            const token = await promptDialog(i18n.t('v24.confirmEmailTokenPrompt'), '', i18n.t('v24.confirmEmailBtn'));
+            if (!token || !token.trim()) return;
+            await window.go.services.AuthService.ConfirmEmail(email.trim(), token.trim());
+            announceAssertive(i18n.t('v24.confirmEmailSuccess'));
+        } catch (err: unknown) {
+            announceAssertive(String(err));
+        }
+    });
+
+    document.getElementById('btn-activate-account')?.addEventListener('click', async () => {
+        try {
+            await window.go.services.AuthService.ActivateAccount();
+            announceAssertive(i18n.t('v24.activateAccountSuccess'));
+        } catch (err: unknown) {
+            announceAssertive(String(err));
+        }
+    });
+
+    document.getElementById('btn-delete-account')?.addEventListener('click', async () => {
+        if (!(await confirmDialog(i18n.t('v24.deleteAccountStep1Confirm'), i18n.t('v24.deleteAccountBtn')))) return;
+        try {
+            await window.go.services.AuthService.RequestAccountDelete();
+            announceAssertive(i18n.t('v24.deleteAccountTokenSent'));
+            const token = await promptDialog(i18n.t('v24.deleteAccountTokenPrompt'), '', i18n.t('v24.deleteAccountBtn'));
+            if (!token || !token.trim()) return;
+            const password = await promptDialog(i18n.t('v24.deleteAccountPasswordPrompt'), '', i18n.t('v24.deleteAccountBtn'));
+            if (!password) return;
+            if (!(await confirmDialog(i18n.t('v24.deleteAccountFinalConfirm'), i18n.t('v24.deleteAccountBtn')))) return;
+            await window.go.services.AuthService.DeleteAccount(password, token.trim());
+            announceAssertive(i18n.t('v24.deleteAccountSuccess'));
+            window.location.reload();
+        } catch (err: unknown) {
+            announceAssertive(String(err));
+        }
+    });
+
+    document.getElementById('btn-pds-migration-status')?.addEventListener('click', async () => {
+        try {
+            const st = await window.go.services.AuthService.GetPDSMigrationStatus();
+            if (st) {
+                announceAssertive(i18n.t('v24.pdsMigrationStatusResult', {
+                    activated: String(Boolean(st.accountStatus?.activated)),
+                    validDid: String(Boolean(st.accountStatus?.validDid)),
+                    records: String(st.accountStatus?.indexedRecords ?? 0),
+                    totalBlobs: String(st.totalBlobs ?? 0),
+                    missingBlobs: String(st.missingBlobCount ?? 0),
+                }));
+            }
+        } catch (err: unknown) {
+            announceAssertive(String(err));
+        }
+    });
+
+    document.getElementById('btn-request-plc-token')?.addEventListener('click', async () => {
+        try {
+            await window.go.services.AuthService.RequestPLCOperationSignature();
+            announceAssertive(i18n.t('v24.pdsPlcTokenSent'));
+        } catch (err: unknown) {
+            announceAssertive(String(err));
+        }
+    });
+
+    document.getElementById('btn-run-pds-migration')?.addEventListener('click', async () => {
+        const targetPds = await promptDialog(i18n.t('v24.pdsTargetPrompt'), 'https://', i18n.t('v24.pdsRunMigrationBtn'));
+        if (!targetPds || !targetPds.trim()) return;
+        const handle = await promptDialog(i18n.t('v24.pdsHandlePrompt'), state.loggedInHandle || '', i18n.t('v24.pdsRunMigrationBtn'));
+        if (!handle || !handle.trim()) return;
+        const email = await promptDialog(i18n.t('v24.pdsEmailPrompt'), '', i18n.t('v24.pdsRunMigrationBtn'));
+        if (!email || !email.trim()) return;
+        const password = await promptDialog(i18n.t('v24.pdsPasswordPrompt'), '', i18n.t('v24.pdsRunMigrationBtn'));
+        if (!password) return;
+        const inviteCode = (await promptDialog(i18n.t('v24.pdsInvitePrompt'), '', i18n.t('v24.pdsRunMigrationBtn'))) || '';
+        const plcToken = await promptDialog(i18n.t('v24.pdsPlcTokenPrompt'), '', i18n.t('v24.pdsRunMigrationBtn'));
+        if (!plcToken || !plcToken.trim()) return;
+        const deactivateSource = await confirmDialog(i18n.t('v24.pdsDeactivateSourceConfirm'), i18n.t('v24.pdsRunMigrationBtn'));
+
+        announcePolite(i18n.t('v24.pdsMigrationRunning'));
+        try {
+            const res = await window.go.services.AuthService.MigratePDSAccount({
+                targetPds: targetPds.trim(),
+                handle: handle.trim(),
+                email: email.trim(),
+                password,
+                inviteCode: inviteCode.trim() || undefined,
+                plcToken: plcToken.trim(),
+                deactivateSource,
+            });
+            if (res) {
+                announceAssertive(i18n.t('v24.pdsMigrationSuccess', {
+                    target: res.targetPds,
+                    bytes: String(res.importedRepoBytes),
+                    blobs: String(res.transferredBlobs),
+                    failed: String(res.failedBlobs),
+                    plc: String(res.plcSubmitted),
+                }));
+            }
+        } catch (err: unknown) {
+            announceAssertive(String(err));
+        }
+    });
+
+    document.getElementById('btn-delete-chat-account')?.addEventListener('click', async () => {
+        if (await confirmDialog(i18n.t('v24.deleteChatAccountConfirm'), i18n.t('v24.deleteChatAccountBtn'))) {
+            try {
+                await window.go.services.ChatService.DeleteChatAccount();
+                announceAssertive(i18n.t('v24.deleteChatAccountSuccess'));
+            } catch (err: unknown) {
+                announceAssertive(String(err));
+            }
+        }
+    });
+
+    document.getElementById('btn-age-assurance-config')?.addEventListener('click', async () => {
+        try {
+            const cfg = await window.go.services.SocialService.GetAgeAssuranceConfig();
+            const regions = cfg?.regions || [];
+            if (regions.length === 0) {
+                announceAssertive(i18n.t('v24.ageConfigEmpty'));
+                return;
+            }
+            const summary = regions.map(r => `${r.countryCode}${r.regionCode ? '-' + r.regionCode : ''}: ${r.minAccessAge}+`).join(', ');
+            await promptDialog(i18n.t('v24.ageConfigSummary'), summary, i18n.t('v24.ageConfigBtn'));
+        } catch (err: unknown) {
+            announceAssertive(String(err));
+        }
+    });
 
     document.getElementById('btn-begin-age-assurance')?.addEventListener('click', async () => {
         const email = await promptDialog(i18n.t('sec2.ageAssuranceEmailPrompt'), '', i18n.t('sec2.beginAgeAssuranceBtn'));
@@ -1166,8 +1526,17 @@ export function setupSettings() {
             }
             res.profiles.forEach((p: ProfileDTO) => {
                 const row = document.createElement('div');
-                row.style.padding = '4px 0';
-                row.innerHTML = `<strong>${esc(p.displayName || p.handle)}</strong> <small>(${renderProfileLink(p.handle)})</small>`;
+                row.style.cssText = 'display:flex; justify-content:space-between; align-items:center; padding:4px 0; gap:8px;';
+                row.innerHTML = `<span><strong>${esc(p.displayName || p.handle)}</strong> <small>(${renderProfileLink(p.handle)})</small></span><button type="button" class="btn-dismiss-contact">${esc(i18n.t('v24.dismissContactBtn'))}</button>`;
+                row.querySelector('.btn-dismiss-contact')?.addEventListener('click', async () => {
+                    try {
+                        await window.go.services.SocialService.DismissContactMatch(p.did);
+                        row.remove();
+                        announceAssertive(i18n.t('v24.dismissContactSuccess'));
+                    } catch (err: unknown) {
+                        announceAssertive(String(err));
+                    }
+                });
                 listDiv.appendChild(row);
             });
         } catch (err: unknown) {

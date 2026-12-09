@@ -51,7 +51,9 @@ export async function checkAppUpdates() {
 
                 if (!modal.open) modal.showModal();
                 requestAnimationFrame(() => {
-                    btnNow?.focus();
+                    if (btnNow && document.activeElement !== btnNow) {
+                        btnNow.focus();
+                    }
                 });
                 announceAssertive(i18n.t('updater.attention', { latest: res.latestVersion, current: res.currentVersion }));
             }

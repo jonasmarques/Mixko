@@ -199,3 +199,74 @@ func TestUnreadableKeyIsReplaced(t *testing.T) {
 		t.Fatalf("key size = %d, want %d", len(key), keySize)
 	}
 }
+
+func TestOAuthSessionAndAuthRequestEncryption(t *testing.T) {
+	dbPath := filepath.Join(t.TempDir(), "oauth_test.sqlite")
+	db, err := InitDB(dbPath)
+	if err != nil {
+		t.Fatalf("failed to init db: %v", err)
+	}
+	defer db.Close()
+
+	oauthPayload := `{"session":{"access_token":"secret-oauth-token","refresh_token":"secret-oauth-refresh"}}`
+	if err := db.SaveOAuthSessionData("did:plc:oauthuser", "sess-1", oauthPayload); err != nil {
+		t.Fatalf("SaveOAuthSessionData: %v", err)
+	}
+
+	var rawOAuth string
+	if err := db.conn.QueryRow(`SELECT data FROM oauth_sessions WHERE did = ? AND session_id = ?`, "did:plc:oauthuser", "sess-1").Scan(&rawOAuth); err != nil {
+		t.Fatalf("query raw oauth_sessions: %v", err)
+	}
+	if !strings.HasPrefix(rawOAuth, encPrefix) || strings.Contains(rawOAuth, "secret-oauth-token") {
+		t.Fatalf("oauth_sessions payload was not encrypted: %s", rawOAuth)
+	}
+
+	gotPayload, err := db.GetOAuthSessionData("did:plc:oauthuser", "sess-1")
+	if err != nil || gotPayload != oauthPayload {
+		t.Fatalf("GetOAuthSessionData = %q, %v; want %q", gotPayload, err, oauthPayload)
+	}
+
+	reqPayload := `{"state":"state-123","pkce_verifier":"secret-verifier"}`
+	if err := db.SaveOAuthAuthRequest("state-123", reqPayload); err != nil {
+		t.Fatalf("SaveOAuthAuthRequest: %v", err)
+	}
+	gotReq, err := db.GetOAuthAuthRequest("state-123")
+	if err != nil || gotReq != reqPayload {
+		t.Fatalf("GetOAuthAuthRequest = %q, %v; want %q", gotReq, err, reqPayload)
+	}
+	if err := db.DeleteOAuthAuthRequest("state-123"); err != nil {
+		t.Fatalf("DeleteOAuthAuthRequest: %v", err)
+	}
+
+	if err := db.SaveSession("did:plc:pwuser", "pw.bsky.social", "acc-pw", "ref-pw", testPDSHost); err != nil {
+		t.Fatalf("SaveSession: %v", err)
+	}
+	if err := db.SaveOAuthAccountSession("did:plc:oauthuser", "oauth.bsky.social", testPDSHost, "sess-1"); err != nil {
+		t.Fatalf("SaveOAuthAccountSession: %v", err)
+	}
+
+	active, err := db.GetSession()
+	if err != nil {
+		t.Fatalf("GetSession: %v", err)
+	}
+	if active.DID != "did:plc:oauthuser" || active.AuthType != "oauth" || active.OAuthSessionID != "sess-1" {
+		t.Fatalf("unexpected active oauth session: %+v", active)
+	}
+
+	switched, err := db.SwitchAccount("did:plc:pwuser")
+	if err != nil || switched.AuthType != "password" {
+		t.Fatalf("SwitchAccount to password failed: %+v, %v", switched, err)
+	}
+
+	switchedBack, err := db.SwitchAccount("did:plc:oauthuser")
+	if err != nil || switchedBack.AuthType != "oauth" || switchedBack.OAuthSessionID != "sess-1" {
+		t.Fatalf("SwitchAccount back to oauth failed: %+v, %v", switchedBack, err)
+	}
+
+	if err := db.RemoveSavedAccount("did:plc:oauthuser"); err != nil {
+		t.Fatalf("RemoveSavedAccount: %v", err)
+	}
+	if _, err := db.GetOAuthSessionData("did:plc:oauthuser", "sess-1"); err == nil {
+		t.Fatal("expected oauth_sessions row to be deleted when removing account")
+	}
+}

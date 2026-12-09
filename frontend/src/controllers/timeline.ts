@@ -1,5 +1,5 @@
 import { state } from '../config/state';
-import { announcePolite, announceAssertive } from '../utils/a11y';
+import { announcePolite, announceAssertive, isWindowActive } from '../utils/a11y';
 import { createPostArticle, cleanupContainerVideos, bindContainerVideos } from '../components/post';
 import { i18n } from '../utils/i18n';
 import { markPageLoaded, pagesLoadedFor, resetPagesLoaded, restoreFocusAfterReload, restoreKeyOf } from '../utils/pagination';
@@ -137,7 +137,7 @@ export async function loadTimeline(loadMore = false, keepFocus = false) {
     state.tabStates['timeline'].loaded = true;
     const hiddenRepliesText = state.hideReplies ? i18n.t('timeline.hiddenReplies') : '';
     announcePolite(i18n.t('timeline.feedLoaded', { count: state.currentPosts.length.toString(), hiddenReplies: hiddenRepliesText }));
-    if (!loadMore && state.currentPosts.length > 0) {
+    if (!loadMore && state.currentPosts.length > 0 && isWindowActive()) {
         const restored = await restoreFocusAfterReload({
             tab: 'timeline',
             targetUri,
@@ -147,12 +147,12 @@ export async function loadTimeline(loadMore = false, keepFocus = false) {
         });
         if (!restored) {
             state.focusedPostIndex = 0;
-            if (!document.querySelector('dialog[open]')) {
+            if (isWindowActive() && !document.querySelector('dialog[open]')) {
                 state.currentPosts[0].focus();
             }
         }
     }
-  } catch (err: any) {
+  } catch (err: unknown) {
     console.error(err);
     // The feed on screen was never touched, so put the bookkeeping back with
     // it rather than leaving the state describing a load that did not happen.

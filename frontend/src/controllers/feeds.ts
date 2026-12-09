@@ -1,7 +1,7 @@
 import { esc, linkify, renderProfileLink } from '../utils/helpers';
 import { state } from '../config/state';
-import { announcePolite, announceAssertive } from '../utils/a11y';
-import { confirmDialog } from '../utils/dialog';
+import { announcePolite, announceAssertive, isWindowActive } from '../utils/a11y';
+import { confirmDialog, promptDialog } from '../utils/dialog';
 import { switchTab } from './tabs';
 import { openTrendLink } from './link_router';
 import { createListArticle } from '../components/list';
@@ -119,6 +119,7 @@ export async function loadFeedsTab() {
                         <small>${i18n.t('feeds.createdBy', { creator: creatorHtml })}${shortcutBadge}</small>
                         <div class="actions" style="margin-top: 10px; display:flex; gap:10px; flex-wrap:wrap;">
                             <button class="btn-open-feed" data-uri="${feed.uri}">${i18n.t('feeds.openFeed')}</button>
+                            <button class="btn-feed-details" data-uri="${esc(feed.uri)}">${esc(i18n.t('v24.feedDetailsBtn'))}</button>
                             <button class="btn-pin-feed" data-uri="${feed.uri}" data-pinned="${feed.pinned ? '1' : '0'}">${pinBtnLabel}</button>
                             <button class="btn-remove-feed" data-uri="${feed.uri}" style="background:#d32f2f; color:#fff; border:none; border-radius:4px; padding:4px 8px;">${i18n.t('feeds.remove')}</button>
                         </div>
@@ -128,6 +129,25 @@ export async function loadFeedsTab() {
                         state.currentFeedUri = feed.uri;
                         switchTab('timeline');
                         announcePolite(i18n.t('feeds.feedLoaded', { displayName: feed.displayName }));
+                    });
+                    div.querySelector('.btn-feed-details')?.addEventListener('click', async (e) => {
+                        e.stopPropagation();
+                        try {
+                            const info = await window.go.services.FeedService.GetFeedGenerator(feed.uri);
+                            if (info) {
+                                const msg = i18n.t('v24.feedDetailsSummary', {
+                                    name: info.displayName || feed.displayName,
+                                    creator: info.creator || feed.creator || '',
+                                    likes: String(info.likeCount || 0),
+                                    online: info.isOnline ? i18n.t('v24.yes') : i18n.t('v24.no'),
+                                    interactions: info.acceptsInteractions ? i18n.t('v24.yes') : i18n.t('v24.no'),
+                                    desc: info.description || i18n.t('feeds.noDescription'),
+                                });
+                                await promptDialog(msg, info.uri || feed.uri, i18n.t('v24.feedDetailsBtn'));
+                            }
+                        } catch (err: unknown) {
+                            announceAssertive(String(err));
+                        }
                     });
                     div.querySelector('.btn-pin-feed')?.addEventListener('click', async (e) => {
                         e.stopPropagation();
@@ -238,7 +258,7 @@ export async function loadFeedsTab() {
                     div.dataset.index = state.currentPosts.length.toString();
                     div.dataset.uri = feed.uri;
 
-                    let actionButtonsHtml = `<button class="btn-open-feed" data-uri="${feed.uri}">${i18n.t('feeds.openFeed')}</button>`;
+                    let actionButtonsHtml = `<button class="btn-open-feed" data-uri="${feed.uri}">${i18n.t('feeds.openFeed')}</button><button class="btn-feed-details" data-uri="${esc(feed.uri)}">${esc(i18n.t('v24.feedDetailsBtn'))}</button>`;
                     if (!isSaved) {
                         actionButtonsHtml += `
                             <button class="btn-save-feed" data-uri="${feed.uri}">${i18n.t('feeds.saveFeed')}</button>
@@ -268,6 +288,25 @@ export async function loadFeedsTab() {
                         state.currentFeedUri = feed.uri;
                         switchTab('timeline');
                         announcePolite(i18n.t('feeds.feedLoaded', { displayName: feed.displayName }));
+                    });
+                    div.querySelector('.btn-feed-details')?.addEventListener('click', async (e) => {
+                        e.stopPropagation();
+                        try {
+                            const info = await window.go.services.FeedService.GetFeedGenerator(feed.uri);
+                            if (info) {
+                                const msg = i18n.t('v24.feedDetailsSummary', {
+                                    name: info.displayName || feed.displayName,
+                                    creator: info.creator || feed.creator || '',
+                                    likes: String(info.likeCount || 0),
+                                    online: info.isOnline ? i18n.t('v24.yes') : i18n.t('v24.no'),
+                                    interactions: info.acceptsInteractions ? i18n.t('v24.yes') : i18n.t('v24.no'),
+                                    desc: info.description || i18n.t('feeds.noDescription'),
+                                });
+                                await promptDialog(msg, info.uri || feed.uri, i18n.t('v24.feedDetailsBtn'));
+                            }
+                        } catch (err: unknown) {
+                            announceAssertive(String(err));
+                        }
                     });
 
                     div.querySelector('.btn-like-feed')?.addEventListener('click', async (e) => {
@@ -394,6 +433,25 @@ export async function loadFeedsTab() {
                         switchTab('timeline');
                         announcePolite(i18n.t('feeds.feedLoaded', { displayName: feed.displayName }));
                     });
+                    div.querySelector('.btn-feed-details')?.addEventListener('click', async (e) => {
+                        e.stopPropagation();
+                        try {
+                            const info = await window.go.services.FeedService.GetFeedGenerator(feed.uri);
+                            if (info) {
+                                const msg = i18n.t('v24.feedDetailsSummary', {
+                                    name: info.displayName || feed.displayName,
+                                    creator: info.creator || feed.creator || '',
+                                    likes: String(info.likeCount || 0),
+                                    online: info.isOnline ? i18n.t('v24.yes') : i18n.t('v24.no'),
+                                    interactions: info.acceptsInteractions ? i18n.t('v24.yes') : i18n.t('v24.no'),
+                                    desc: info.description || i18n.t('feeds.noDescription'),
+                                });
+                                await promptDialog(msg, info.uri || feed.uri, i18n.t('v24.feedDetailsBtn'));
+                            }
+                        } catch (err: unknown) {
+                            announceAssertive(String(err));
+                        }
+                    });
                     div.querySelector('.btn-save-feed')?.addEventListener('click', async (e) => {
                         e.stopPropagation();
                         try {
@@ -437,7 +495,10 @@ export async function loadFeedsTab() {
                 container.innerHTML = `<p>${i18n.t('feeds.noPopularFeedFound')}</p>`;
             }
         } else if (state.feedsTabMode === 'trending') {
-            const res = await window.go.services.FeedService.GetTrends(25);
+            const [res, topicsRes] = await Promise.all([
+                window.go.services.FeedService.GetTrends(25).catch(() => null),
+                window.go.services.FeedService.GetTrendingTopics ? window.go.services.FeedService.GetTrendingTopics(14).catch(() => null) : Promise.resolve(null),
+            ]);
             container.innerHTML = '';
 
             if (res && res.trends && res.trends.length > 0) {
@@ -485,14 +546,77 @@ export async function loadFeedsTab() {
                     container.appendChild(div);
                     state.currentPosts.push(div);
                 });
-                announcePolite(i18n.t('feeds.trendsLoaded', { count: res.trends.length.toString() }));
+            }
+
+            const extraTopics = [...(topicsRes?.topics || []), ...(topicsRes?.suggested || [])];
+            if (extraTopics.length > 0) {
+                const heading = document.createElement('h3');
+                heading.textContent = i18n.t('v24.trendingTopicsHeading');
+                heading.style.marginTop = '16px';
+                container.appendChild(heading);
+                extraTopics.forEach((topic) => {
+                    const name = topic.displayName || topic.topic;
+                    const div = document.createElement('article');
+                    div.classList.add('post-item');
+                    div.setAttribute('role', 'article');
+                    div.setAttribute('tabindex', '0');
+                    div.dataset.index = state.currentPosts.length.toString();
+                    div.innerHTML = `<h4>${esc(name)}</h4>${topic.description ? `<p>${esc(topic.description)}</p>` : ''}`;
+                    const openTopic = () => openTrendLink(topic.link, name);
+                    div.addEventListener('click', openTopic);
+                    div.addEventListener('keydown', (e) => {
+                        if (e.key === 'Enter') {
+                            e.preventDefault();
+                            openTopic();
+                        }
+                    });
+                    div.addEventListener('focus', () => {
+                        const idx = parseInt(div.dataset.index || "-1");
+                        if (!isNaN(idx) && idx >= 0) state.focusedPostIndex = idx;
+                    });
+                    container.appendChild(div);
+                    state.currentPosts.push(div);
+                });
+            }
+
+            if (state.currentPosts.length > 0) {
+                announcePolite(i18n.t('feeds.trendsLoaded', { count: state.currentPosts.length.toString() }));
             } else {
                 container.innerHTML = `<p>${i18n.t('feeds.noTrendsFound')}</p>`;
                 announcePolite(i18n.t('feeds.noTrendsFound'));
             }
         } else if (state.feedsTabMode === 'suggested') {
-            const res = await window.go.services.SocialService.GetSuggestedFollows();
+            const [actorRes, fallbackRes, spRes] = await Promise.all([
+                window.go.services.SocialService.GetActorSuggestions ? window.go.services.SocialService.GetActorSuggestions("").catch(() => null) : Promise.resolve(null),
+                window.go.services.SocialService.GetSuggestedFollows().catch(() => null),
+                window.go.services.SocialService.GetSuggestedStarterPacks ? window.go.services.SocialService.GetSuggestedStarterPacks(8).catch(() => null) : Promise.resolve(null),
+            ]);
+            const res = (actorRes && actorRes.profiles && actorRes.profiles.length > 0) ? actorRes : fallbackRes;
             container.innerHTML = '';
+
+            if (spRes && spRes.starterPacks && spRes.starterPacks.length > 0) {
+                const spHeader = document.createElement('h3');
+                spHeader.textContent = i18n.t('v24.suggestedStarterPacksTitle');
+                container.appendChild(spHeader);
+                spRes.starterPacks.forEach((sp) => {
+                    const card = document.createElement('article');
+                    card.classList.add('post-item');
+                    card.setAttribute('role', 'article');
+                    card.setAttribute('tabindex', '0');
+                    card.dataset.index = state.currentPosts.length.toString();
+                    card.innerHTML = `
+                        <h4>${esc(sp.name)}</h4>
+                        ${sp.description ? `<p>${linkify(sp.description)}</p>` : ''}
+                        <small>${esc(i18n.t('feeds.createdBy', { creator: sp.creator || '' }))}</small>
+                    `;
+                    card.addEventListener('focus', () => {
+                        const idx = parseInt(card.dataset.index || "-1", 10);
+                        if (!isNaN(idx) && idx >= 0) state.focusedPostIndex = idx;
+                    });
+                    container.appendChild(card);
+                    state.currentPosts.push(card);
+                });
+            }
 
             if (res && res.profiles && res.profiles.length > 0) {
                 res.profiles.forEach((prof: ProfileDTO) => {
@@ -595,7 +719,9 @@ export async function loadFeedsTab() {
         state.tabStates['feeds'].loaded = true;
         if (state.currentPosts.length > 0) {
             state.focusedPostIndex = 0;
-            state.currentPosts[0].focus();
+            if (isWindowActive() && !document.querySelector('dialog[open]')) {
+                state.currentPosts[0].focus();
+            }
         } else {
             state.focusedPostIndex = -1;
         }

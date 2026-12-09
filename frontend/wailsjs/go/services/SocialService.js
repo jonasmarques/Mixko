@@ -42,6 +42,10 @@ export function DeleteStarterPack(arg1) {
   return window['go']['services']['SocialService']['DeleteStarterPack'](arg1);
 }
 
+export function DismissContactMatch(arg1) {
+  return window['go']['services']['SocialService']['DismissContactMatch'](arg1);
+}
+
 export function EditList(arg1, arg2, arg3, arg4) {
   return window['go']['services']['SocialService']['EditList'](arg1, arg2, arg3, arg4);
 }
@@ -70,6 +74,14 @@ export function GetActorStarterPacks(arg1, arg2) {
   return window['go']['services']['SocialService']['GetActorStarterPacks'](arg1, arg2);
 }
 
+export function GetActorSuggestions(arg1) {
+  return window['go']['services']['SocialService']['GetActorSuggestions'](arg1);
+}
+
+export function GetAgeAssuranceConfig() {
+  return window['go']['services']['SocialService']['GetAgeAssuranceConfig']();
+}
+
 export function GetAgeAssuranceState(arg1, arg2) {
   return window['go']['services']['SocialService']['GetAgeAssuranceState'](arg1, arg2);
 }
@@ -82,6 +94,10 @@ export function GetContactMatches(arg1) {
   return window['go']['services']['SocialService']['GetContactMatches'](arg1);
 }
 
+export function GetContactSyncStatus() {
+  return window['go']['services']['SocialService']['GetContactSyncStatus']();
+}
+
 export function GetContentVisibilityDeclaration() {
   return window['go']['services']['SocialService']['GetContentVisibilityDeclaration']();
 }
@@ -92,6 +108,10 @@ export function GetFollowers(arg1, arg2) {
 
 export function GetFollows(arg1, arg2) {
   return window['go']['services']['SocialService']['GetFollows'](arg1, arg2);
+}
+
+export function GetGermDeclaration() {
+  return window['go']['services']['SocialService']['GetGermDeclaration']();
 }
 
 export function GetKnownFollowers(arg1, arg2) {
@@ -154,6 +174,18 @@ export function GetSuggestedFollows() {
   return window['go']['services']['SocialService']['GetSuggestedFollows']();
 }
 
+export function GetSuggestedStarterPacks(arg1) {
+  return window['go']['services']['SocialService']['GetSuggestedStarterPacks'](arg1);
+}
+
+export function GetSuggestedUsersForExplore(arg1, arg2) {
+  return window['go']['services']['SocialService']['GetSuggestedUsersForExplore'](arg1, arg2);
+}
+
+export function GetTaggedSuggestions() {
+  return window['go']['services']['SocialService']['GetTaggedSuggestions']();
+}
+
 export function HidePostForMe(arg1) {
   return window['go']['services']['SocialService']['HidePostForMe'](arg1);
 }
@@ -186,8 +218,16 @@ export function RemoveUserFromList(arg1) {
   return window['go']['services']['SocialService']['RemoveUserFromList'](arg1);
 }
 
+export function RevokeAccountVerification(arg1) {
+  return window['go']['services']['SocialService']['RevokeAccountVerification'](arg1);
+}
+
 export function SearchStarterPacks(arg1, arg2) {
   return window['go']['services']['SocialService']['SearchStarterPacks'](arg1, arg2);
+}
+
+export function SendContactNotification(arg1, arg2) {
+  return window['go']['services']['SocialService']['SendContactNotification'](arg1, arg2);
 }
 
 export function SetActorStatus(arg1, arg2, arg3, arg4, arg5) {
@@ -258,6 +298,10 @@ export function UpdateFeedViewPrefs(arg1, arg2, arg3, arg4) {
   return window['go']['services']['SocialService']['UpdateFeedViewPrefs'](arg1, arg2, arg3, arg4);
 }
 
+export function UpdateGermDeclaration(arg1, arg2) {
+  return window['go']['services']['SocialService']['UpdateGermDeclaration'](arg1, arg2);
+}
+
 export function UpdateHandle(arg1) {
   return window['go']['services']['SocialService']['UpdateHandle'](arg1);
 }
@@ -266,8 +310,16 @@ export function UpdateInterests(arg1) {
   return window['go']['services']['SocialService']['UpdateInterests'](arg1);
 }
 
+export function UpdateLiveEventPreferences(arg1, arg2) {
+  return window['go']['services']['SocialService']['UpdateLiveEventPreferences'](arg1, arg2);
+}
+
 export function UpdateMutedWords(arg1) {
   return window['go']['services']['SocialService']['UpdateMutedWords'](arg1);
+}
+
+export function UpdatePersonalDetails(arg1) {
+  return window['go']['services']['SocialService']['UpdatePersonalDetails'](arg1);
 }
 
 export function UpdatePostInteractionDefaults(arg1, arg2) {
@@ -300,6 +352,10 @@ export function UploadProfileAvatar(arg1) {
 
 export function UploadProfileBanner(arg1) {
   return window['go']['services']['SocialService']['UploadProfileBanner'](arg1);
+}
+
+export function VerifyAccount(arg1, arg2, arg3) {
+  return window['go']['services']['SocialService']['VerifyAccount'](arg1, arg2, arg3);
 }
 
 export function VerifyPhone(arg1, arg2) {

@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/bluesky-social/indigo/api/atproto"
+	"github.com/bluesky-social/indigo/api/bsky"
 	"github.com/bluesky-social/indigo/api/chat"
 	"github.com/bluesky-social/indigo/lex/util"
 	"github.com/bluesky-social/indigo/xrpc"
@@ -20,10 +21,12 @@ func NewChatService(clientMgr *ATClient) *ChatService {
 	return &ChatService{clientMgr: clientMgr}
 }
 
+var chatServiceHost = "https://api.bsky.chat"
+
 func chatClient(c *xrpc.Client) *xrpc.Client {
 	return &xrpc.Client{
 		Client: c.Client,
-		Host:   "https://api.bsky.chat",
+		Host:   chatServiceHost,
 		Auth:   c.Auth,
 	}
 }
@@ -117,13 +120,9 @@ func (s *ChatService) GetMessages(convoId string, cursor string) (*ChatMessagesD
 	defer cancel()
 	var out *ChatMessagesDTO
 	err := s.clientMgr.WithClient(ctx, func(c *xrpc.Client) error {
-		chatClient := &xrpc.Client{
-			Client: c.Client,
-			Host:   "https://api.bsky.chat",
-			Auth:   c.Auth,
-		}
+		cc := chatClient(c)
 
-		convoRes, _ := chat.ConvoGetConvo(ctx, chatClient, convoId)
+		convoRes, _ := chat.ConvoGetConvo(ctx, cc, convoId)
 		type memberInfo struct {
 			handle      string
 			displayName string
@@ -155,7 +154,7 @@ func (s *ChatService) GetMessages(convoId string, cursor string) (*ChatMessagesD
 			params["cursor"] = cursor
 		}
 
-		if err := chatClient.Do(ctx, xrpc.Query, "", "chat.bsky.convo.getMessages", params, nil, &rawRes); err != nil {
+		if err := cc.Do(ctx, xrpc.Query, "", "chat.bsky.convo.getMessages", params, nil, &rawRes); err != nil {
 			return err
 		}
 
@@ -243,7 +242,15 @@ func (s *ChatService) GetMessages(convoId string, cursor string) (*ChatMessagesD
 				replyToSenderDid := ""
 				replyToSenderHandle := ""
 				replyToSenderDisplayName := ""
+				replyToDeleted := false
+				replyToBeforeJoin := false
 				if replyToMap, ok := rawMsg["replyTo"].(map[string]interface{}); ok {
+					replyType, _ := replyToMap["$type"].(string)
+					if replyType == "chat.bsky.convo.defs#deletedMessageView" {
+						replyToDeleted = true
+					} else if replyType == "chat.bsky.convo.defs#messageBeforeUserJoinedGroupView" {
+						replyToBeforeJoin = true
+					}
 					if parentId, ok := replyToMap["id"].(string); ok {
 						replyToMessageId = parentId
 						if parentText, ok := replyToMap["text"].(string); ok {
@@ -309,6 +316,8 @@ func (s *ChatService) GetMessages(convoId string, cursor string) (*ChatMessagesD
 					ReplyToSenderDID:          replyToSenderDid,
 					ReplyToSenderHandle:       replyToSenderHandle,
 					ReplyToSenderDisplayName:  replyToSenderDisplayName,
+					ReplyToDeleted:            replyToDeleted,
+					ReplyToBeforeJoin:         replyToBeforeJoin,
 					Reactions:                 reactions,
 					JoinLinkCode:              joinLinkCode,
 					JoinLinkGroupName:         joinLinkGroupName,
@@ -335,6 +344,34 @@ func (s *ChatService) SendReply(convoId string, replyToMessageId string, text st
 
 func (s *ChatService) SendMessageWithEmbed(convoId string, text string, embedUri string, embedCid string) error {
 	return s.sendMessageRaw(convoId, text, "", "", embedUri, embedCid)
+}
+
+func (s *ChatService) SendMessageWithJoinLink(convoId string, text string, joinLinkCode string) error {
+	code := extractGroupInviteCode(joinLinkCode)
+	if code == "" {
+		return fmt.Errorf("invalid join link code")
+	}
+	ctx, cancel := s.clientMgr.NewContext()
+	defer cancel()
+	return s.clientMgr.WithClient(ctx, func(c *xrpc.Client) error {
+		cc := chatClient(c)
+		msgPayload := map[string]interface{}{
+			"text": text,
+			"embed": map[string]interface{}{
+				"$type": "chat.bsky.embed.joinLink",
+				"code":  code,
+			},
+		}
+		if facets := ParseFacets(ctx, c, text); len(facets) > 0 {
+			msgPayload["facets"] = facets
+		}
+		input := map[string]interface{}{
+			"convoId": convoId,
+			"message": msgPayload,
+		}
+		var out interface{}
+		return cc.Do(ctx, xrpc.Procedure, "application/json", "chat.bsky.convo.sendMessage", nil, input, &out)
+	})
 }
 
 func (s *ChatService) sendMessageRaw(convoId string, text string, gifUrl string, replyToMessageId string, embedUri string, embedCid string) error {
@@ -1267,5 +1304,103 @@ func (s *ChatService) ListMutualGroups(actor string, cursor string) ([]*ChatConv
 		out = []*ChatConvoDTO{}
 	}
 	return out, err
+}
+
+func (s *ChatService) MarkGroupJoinRequestsRead(convoId string) error {
+	ctx, cancel := s.clientMgr.NewContext()
+	defer cancel()
+	return s.clientMgr.WithClient(ctx, func(c *xrpc.Client) error {
+		cc := chatClient(c)
+		_, err := chat.GroupUpdateJoinRequestsRead(ctx, cc, &chat.GroupUpdateJoinRequestsRead_Input{
+			ConvoId: convoId,
+		})
+		return err
+	})
+}
+
+func (s *ChatService) GetConvoMembers(convoId string, cursor string) (*ChatMemberListDTO, error) {
+	ctx, cancel := s.clientMgr.NewContext()
+	defer cancel()
+	out := &ChatMemberListDTO{Members: []ChatMemberDTO{}}
+	err := s.clientMgr.WithClient(ctx, func(c *xrpc.Client) error {
+		cc := chatClient(c)
+		res, err := chat.ConvoGetConvoMembers(ctx, cc, convoId, cursor, 100)
+		if err != nil {
+			return err
+		}
+		if res != nil {
+			out.Cursor = safeString(res.Cursor)
+			for _, m := range res.Members {
+				if m == nil {
+					continue
+				}
+				CacheAuthor(m.Did, m.Handle, safeString(m.DisplayName))
+				out.Members = append(out.Members, ChatMemberDTO{
+					DID:         m.Did,
+					Handle:      m.Handle,
+					DisplayName: safeString(m.DisplayName),
+					Avatar:      safeString(m.Avatar),
+				})
+			}
+		}
+		return nil
+	})
+	return out, err
+}
+
+func (s *ChatService) SendMessageBatch(convoIds []string, text string, embedUri string, embedCid string) error {
+	if len(convoIds) == 0 {
+		return fmt.Errorf("at least one conversation is required")
+	}
+	ctx, cancel := s.clientMgr.NewContext()
+	defer cancel()
+	return s.clientMgr.WithClient(ctx, func(c *xrpc.Client) error {
+		cc := chatClient(c)
+		facets := ParseFacets(ctx, c, text)
+		var embed *chat.ConvoDefs_MessageInput_Embed
+		if embedUri != "" && embedCid != "" {
+			embed = &chat.ConvoDefs_MessageInput_Embed{
+				EmbedRecord: &bsky.EmbedRecord{
+					LexiconTypeID: "app.bsky.embed.record",
+					Record: &atproto.RepoStrongRef{
+						Uri: embedUri,
+						Cid: embedCid,
+					},
+				},
+			}
+		}
+		items := make([]*chat.ConvoSendMessageBatch_BatchItem, 0, len(convoIds))
+		for _, id := range convoIds {
+			trimmed := strings.TrimSpace(id)
+			if trimmed == "" {
+				continue
+			}
+			items = append(items, &chat.ConvoSendMessageBatch_BatchItem{
+				ConvoId: trimmed,
+				Message: &chat.ConvoDefs_MessageInput{
+					Text:   text,
+					Facets: facets,
+					Embed:  embed,
+				},
+			})
+		}
+		if len(items) == 0 {
+			return fmt.Errorf("no valid conversation IDs provided")
+		}
+		_, err := chat.ConvoSendMessageBatch(ctx, cc, &chat.ConvoSendMessageBatch_Input{
+			Items: items,
+		})
+		return err
+	})
+}
+
+func (s *ChatService) DeleteChatAccount() error {
+	ctx, cancel := s.clientMgr.NewContext()
+	defer cancel()
+	return s.clientMgr.WithClient(ctx, func(c *xrpc.Client) error {
+		cc := chatClient(c)
+		_, err := chat.ActorDeleteAccount(ctx, cc)
+		return err
+	})
 }
 

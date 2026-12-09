@@ -1,8 +1,9 @@
 import { esc } from '../utils/helpers';
 import { state } from '../config/state';
-import { announcePolite, announceAssertive } from '../utils/a11y';
+import { announcePolite, announceAssertive, isWindowActive } from '../utils/a11y';
 import { createPostArticle } from '../components/post';
 import { i18n } from '../utils/i18n';
+import type { PostDTO } from '../types/dto';
 
 export async function loadSavedPosts(loadMore = false, keepFocus = false) {
   if (loadMore && state.savedCursor === "") {
@@ -24,9 +25,8 @@ export async function loadSavedPosts(loadMore = false, keepFocus = false) {
   announcePolite(loadMore ? i18n.t('saved.loadingMoreSaved') : i18n.t('saved.loadingSaved'));
 
   try {
-    const res = await (window as any).go.services.FeedService.GetBookmarks(state.savedCursor, 50);
+    const res = await window.go.services.FeedService.GetBookmarks(state.savedCursor, 50);
     container.setAttribute('aria-busy', 'false');
-    console.log('[DEBUG loadSavedPosts response]', res);
 
     const posts = res?.posts || [];
 
@@ -45,7 +45,7 @@ export async function loadSavedPosts(loadMore = false, keepFocus = false) {
       return;
     }
 
-    posts.forEach((p: any) => {
+    posts.forEach((p: PostDTO) => {
       if (!p.viewerBookmark) p.viewerBookmark = "bookmarked";
       
       if (!state.currentPosts.some(el => el.dataset.uri === p.uri)) {
@@ -69,7 +69,7 @@ export async function loadSavedPosts(loadMore = false, keepFocus = false) {
         state.focusedPostIndex = 0;
       }
       state.tabStates['saved'].focusedIndex = state.focusedPostIndex;
-      if (state.currentPosts[state.focusedPostIndex]) {
+      if (isWindowActive() && !document.querySelector('dialog[open]') && state.currentPosts[state.focusedPostIndex]) {
         state.currentPosts[state.focusedPostIndex].focus();
       }
     }

@@ -64,6 +64,55 @@ export namespace services {
 	        this.isActive = source["isActive"];
 	    }
 	}
+	export class AgeAssuranceConfigRegionDTO {
+	    countryCode: string;
+	    regionCode?: string;
+	    minAccessAge: number;
+	    platforms?: string[];
+	
+	    static createFrom(source: any = {}) {
+	        return new AgeAssuranceConfigRegionDTO(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.countryCode = source["countryCode"];
+	        this.regionCode = source["regionCode"];
+	        this.minAccessAge = source["minAccessAge"];
+	        this.platforms = source["platforms"];
+	    }
+	}
+	export class AgeAssuranceConfigDTO {
+	    regions: AgeAssuranceConfigRegionDTO[];
+	
+	    static createFrom(source: any = {}) {
+	        return new AgeAssuranceConfigDTO(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.regions = this.convertValues(source["regions"], AgeAssuranceConfigRegionDTO);
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
+	
 	export class AgeAssuranceStateDTO {
 	    status: string;
 	    access: string;
@@ -342,6 +391,38 @@ export namespace services {
 		}
 	}
 	
+	export class ChatMemberListDTO {
+	    cursor: string;
+	    members: ChatMemberDTO[];
+	
+	    static createFrom(source: any = {}) {
+	        return new ChatMemberListDTO(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.cursor = source["cursor"];
+	        this.members = this.convertValues(source["members"], ChatMemberDTO);
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
 	export class ChatReactionDTO {
 	    value: string;
 	    senderDid: string;
@@ -374,6 +455,8 @@ export namespace services {
 	    replyToSenderDid?: string;
 	    replyToSenderHandle?: string;
 	    replyToSenderDisplayName?: string;
+	    replyToDeleted?: boolean;
+	    replyToBeforeJoin?: boolean;
 	    reactions?: ChatReactionDTO[];
 	    joinLinkCode?: string;
 	    joinLinkGroupName?: string;
@@ -399,6 +482,8 @@ export namespace services {
 	        this.replyToSenderDid = source["replyToSenderDid"];
 	        this.replyToSenderHandle = source["replyToSenderHandle"];
 	        this.replyToSenderDisplayName = source["replyToSenderDisplayName"];
+	        this.replyToDeleted = source["replyToDeleted"];
+	        this.replyToBeforeJoin = source["replyToBeforeJoin"];
 	        this.reactions = this.convertValues(source["reactions"], ChatReactionDTO);
 	        this.joinLinkCode = source["joinLinkCode"];
 	        this.joinLinkGroupName = source["joinLinkGroupName"];
@@ -489,6 +574,22 @@ export namespace services {
 	        this.groupMemberLimit = source["groupMemberLimit"];
 	    }
 	}
+	export class ContactSyncStatusDTO {
+	    synced: boolean;
+	    syncedAt?: string;
+	    matchesCount: number;
+	
+	    static createFrom(source: any = {}) {
+	        return new ContactSyncStatusDTO(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.synced = source["synced"];
+	        this.syncedAt = source["syncedAt"];
+	        this.matchesCount = source["matchesCount"];
+	    }
+	}
 	export class ContentFilterDTO {
 	    labelerDid: string;
 	    label: string;
@@ -505,6 +606,208 @@ export namespace services {
 	        this.visibility = source["visibility"];
 	    }
 	}
+	export class CreateAccountInputDTO {
+	    pdsHost: string;
+	    handle: string;
+	    email: string;
+	    password: string;
+	    inviteCode?: string;
+	    verificationCode?: string;
+	    verificationPhone?: string;
+	    recoveryKey?: string;
+	    remember: boolean;
+	
+	    static createFrom(source: any = {}) {
+	        return new CreateAccountInputDTO(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.pdsHost = source["pdsHost"];
+	        this.handle = source["handle"];
+	        this.email = source["email"];
+	        this.password = source["password"];
+	        this.inviteCode = source["inviteCode"];
+	        this.verificationCode = source["verificationCode"];
+	        this.verificationPhone = source["verificationPhone"];
+	        this.recoveryKey = source["recoveryKey"];
+	        this.remember = source["remember"];
+	    }
+	}
+	export class VideoCaptionInputDTO {
+	    path: string;
+	    lang: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new VideoCaptionInputDTO(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.path = source["path"];
+	        this.lang = source["lang"];
+	    }
+	}
+	export class CreatePostInputDTO {
+	    text: string;
+	    replyToUri?: string;
+	    replyToCid?: string;
+	    rootUri?: string;
+	    rootCid?: string;
+	    quoteUri?: string;
+	    quoteCid?: string;
+	    imagePaths?: string[];
+	    altTexts?: string[];
+	    videoPath?: string;
+	    videoAlt?: string;
+	    videoPresentation?: string;
+	    videoWidth?: number;
+	    videoHeight?: number;
+	    captions?: VideoCaptionInputDTO[];
+	    linkUrl?: string;
+	    language?: string;
+	    threadgate?: string;
+	    disableQuotes?: boolean;
+	    gifUrl?: string;
+	    listUris?: string[];
+	    selfLabels?: string[];
+	
+	    static createFrom(source: any = {}) {
+	        return new CreatePostInputDTO(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.text = source["text"];
+	        this.replyToUri = source["replyToUri"];
+	        this.replyToCid = source["replyToCid"];
+	        this.rootUri = source["rootUri"];
+	        this.rootCid = source["rootCid"];
+	        this.quoteUri = source["quoteUri"];
+	        this.quoteCid = source["quoteCid"];
+	        this.imagePaths = source["imagePaths"];
+	        this.altTexts = source["altTexts"];
+	        this.videoPath = source["videoPath"];
+	        this.videoAlt = source["videoAlt"];
+	        this.videoPresentation = source["videoPresentation"];
+	        this.videoWidth = source["videoWidth"];
+	        this.videoHeight = source["videoHeight"];
+	        this.captions = this.convertValues(source["captions"], VideoCaptionInputDTO);
+	        this.linkUrl = source["linkUrl"];
+	        this.language = source["language"];
+	        this.threadgate = source["threadgate"];
+	        this.disableQuotes = source["disableQuotes"];
+	        this.gifUrl = source["gifUrl"];
+	        this.listUris = source["listUris"];
+	        this.selfLabels = source["selfLabels"];
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
+	export class DraftRecordEmbedDTO {
+	    uri: string;
+	    cid: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new DraftRecordEmbedDTO(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.uri = source["uri"];
+	        this.cid = source["cid"];
+	    }
+	}
+	export class DraftExternalEmbedDTO {
+	    uri: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new DraftExternalEmbedDTO(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.uri = source["uri"];
+	    }
+	}
+	export class DraftVideoCaptionDTO {
+	    lang: string;
+	    content: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new DraftVideoCaptionDTO(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.lang = source["lang"];
+	        this.content = source["content"];
+	    }
+	}
+	export class DraftVideoEmbedDTO {
+	    localPath: string;
+	    alt?: string;
+	    captions?: DraftVideoCaptionDTO[];
+	
+	    static createFrom(source: any = {}) {
+	        return new DraftVideoEmbedDTO(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.localPath = source["localPath"];
+	        this.alt = source["alt"];
+	        this.captions = this.convertValues(source["captions"], DraftVideoCaptionDTO);
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
+	export class DraftImageEmbedDTO {
+	    localPath: string;
+	    alt?: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new DraftImageEmbedDTO(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.localPath = source["localPath"];
+	        this.alt = source["alt"];
+	    }
+	}
 	export class DraftDTO {
 	    id: string;
 	    text: string;
@@ -513,6 +816,13 @@ export namespace services {
 	    selfLabels?: string[];
 	    threadgateAllow?: string[];
 	    disableQuotes?: boolean;
+	    deviceId?: string;
+	    deviceName?: string;
+	    images?: DraftImageEmbedDTO[];
+	    gallery?: DraftImageEmbedDTO[];
+	    videos?: DraftVideoEmbedDTO[];
+	    externals?: DraftExternalEmbedDTO[];
+	    records?: DraftRecordEmbedDTO[];
 	    createdAt: string;
 	    updatedAt: string;
 	
@@ -529,9 +839,88 @@ export namespace services {
 	        this.selfLabels = source["selfLabels"];
 	        this.threadgateAllow = source["threadgateAllow"];
 	        this.disableQuotes = source["disableQuotes"];
+	        this.deviceId = source["deviceId"];
+	        this.deviceName = source["deviceName"];
+	        this.images = this.convertValues(source["images"], DraftImageEmbedDTO);
+	        this.gallery = this.convertValues(source["gallery"], DraftImageEmbedDTO);
+	        this.videos = this.convertValues(source["videos"], DraftVideoEmbedDTO);
+	        this.externals = this.convertValues(source["externals"], DraftExternalEmbedDTO);
+	        this.records = this.convertValues(source["records"], DraftRecordEmbedDTO);
 	        this.createdAt = source["createdAt"];
 	        this.updatedAt = source["updatedAt"];
 	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
+	
+	
+	export class DraftInputDTO {
+	    id?: string;
+	    posts: string[];
+	    langs?: string[];
+	    selfLabels?: string[];
+	    threadgateAllow?: string[];
+	    disableQuotes?: boolean;
+	    deviceId?: string;
+	    deviceName?: string;
+	    images?: DraftImageEmbedDTO[];
+	    videos?: DraftVideoEmbedDTO[];
+	    externals?: DraftExternalEmbedDTO[];
+	    records?: DraftRecordEmbedDTO[];
+	
+	    static createFrom(source: any = {}) {
+	        return new DraftInputDTO(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.id = source["id"];
+	        this.posts = source["posts"];
+	        this.langs = source["langs"];
+	        this.selfLabels = source["selfLabels"];
+	        this.threadgateAllow = source["threadgateAllow"];
+	        this.disableQuotes = source["disableQuotes"];
+	        this.deviceId = source["deviceId"];
+	        this.deviceName = source["deviceName"];
+	        this.images = this.convertValues(source["images"], DraftImageEmbedDTO);
+	        this.videos = this.convertValues(source["videos"], DraftVideoEmbedDTO);
+	        this.externals = this.convertValues(source["externals"], DraftExternalEmbedDTO);
+	        this.records = this.convertValues(source["records"], DraftRecordEmbedDTO);
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
 	}
 	export class DraftListDTO {
 	    cursor: string;
@@ -565,6 +954,9 @@ export namespace services {
 		    return a;
 		}
 	}
+	
+	
+	
 	export class ExternalEmbedDTO {
 	    uri: string;
 	    title: string;
@@ -878,6 +1270,56 @@ export namespace services {
 		    }
 		    return a;
 		}
+	}
+	export class GermDeclarationDTO {
+	    exists: boolean;
+	    version?: string;
+	    showButtonTo: string;
+	    messageMeUrl: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new GermDeclarationDTO(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.exists = source["exists"];
+	        this.version = source["version"];
+	        this.showButtonTo = source["showButtonTo"];
+	        this.messageMeUrl = source["messageMeUrl"];
+	    }
+	}
+	export class HandleAvailabilityDTO {
+	    handle: string;
+	    available: boolean;
+	    suggestions?: string[];
+	
+	    static createFrom(source: any = {}) {
+	        return new HandleAvailabilityDTO(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.handle = source["handle"];
+	        this.available = source["available"];
+	        this.suggestions = source["suggestions"];
+	    }
+	}
+	export class IdentityInfoDTO {
+	    did: string;
+	    handle: string;
+	    pds?: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new IdentityInfoDTO(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.did = source["did"];
+	        this.handle = source["handle"];
+	        this.pds = source["pds"];
+	    }
 	}
 	
 	export class LabelerPolicyDefinitionDTO {
@@ -1387,6 +1829,94 @@ export namespace services {
 		}
 	}
 	
+	export class PDSMigrationInputDTO {
+	    targetPds: string;
+	    handle: string;
+	    email: string;
+	    password: string;
+	    inviteCode?: string;
+	    plcToken: string;
+	    deactivateSource: boolean;
+	
+	    static createFrom(source: any = {}) {
+	        return new PDSMigrationInputDTO(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.targetPds = source["targetPds"];
+	        this.handle = source["handle"];
+	        this.email = source["email"];
+	        this.password = source["password"];
+	        this.inviteCode = source["inviteCode"];
+	        this.plcToken = source["plcToken"];
+	        this.deactivateSource = source["deactivateSource"];
+	    }
+	}
+	export class PDSMigrationResultDTO {
+	    targetPds: string;
+	    did: string;
+	    handle: string;
+	    importedRepoBytes: number;
+	    transferredBlobs: number;
+	    failedBlobs: number;
+	    plcSubmitted: boolean;
+	    targetActivated: boolean;
+	    sourceDeactivated: boolean;
+	
+	    static createFrom(source: any = {}) {
+	        return new PDSMigrationResultDTO(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.targetPds = source["targetPds"];
+	        this.did = source["did"];
+	        this.handle = source["handle"];
+	        this.importedRepoBytes = source["importedRepoBytes"];
+	        this.transferredBlobs = source["transferredBlobs"];
+	        this.failedBlobs = source["failedBlobs"];
+	        this.plcSubmitted = source["plcSubmitted"];
+	        this.targetActivated = source["targetActivated"];
+	        this.sourceDeactivated = source["sourceDeactivated"];
+	    }
+	}
+	export class PDSMigrationStatusDTO {
+	    accountStatus?: AccountStatusDTO;
+	    missingBlobCount: number;
+	    missingBlobCids?: string[];
+	    totalBlobs: number;
+	
+	    static createFrom(source: any = {}) {
+	        return new PDSMigrationStatusDTO(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.accountStatus = this.convertValues(source["accountStatus"], AccountStatusDTO);
+	        this.missingBlobCount = source["missingBlobCount"];
+	        this.missingBlobCids = source["missingBlobCids"];
+	        this.totalBlobs = source["totalBlobs"];
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
 	
 	export class PostRefDTO {
 	    uri: string;
@@ -1429,6 +1959,13 @@ export namespace services {
 	    ExcludeAuthors: string[];
 	    ExcludeHashtags: string[];
 	    ExcludeDomains: string[];
+	    EmbeddedAtURIs: string[];
+	    ExcludeEmbeddedAtURIs: string[];
+	    ExcludeLanguages: string[];
+	    ExcludeMentions: string[];
+	    ExcludeURLs: string[];
+	    QueryLanguage: string;
+	    ReplyParentURI: string;
 	    ThreadRootURI: string;
 	
 	    static createFrom(source: any = {}) {
@@ -1457,6 +1994,13 @@ export namespace services {
 	        this.ExcludeAuthors = source["ExcludeAuthors"];
 	        this.ExcludeHashtags = source["ExcludeHashtags"];
 	        this.ExcludeDomains = source["ExcludeDomains"];
+	        this.EmbeddedAtURIs = source["EmbeddedAtURIs"];
+	        this.ExcludeEmbeddedAtURIs = source["ExcludeEmbeddedAtURIs"];
+	        this.ExcludeLanguages = source["ExcludeLanguages"];
+	        this.ExcludeMentions = source["ExcludeMentions"];
+	        this.ExcludeURLs = source["ExcludeURLs"];
+	        this.QueryLanguage = source["QueryLanguage"];
+	        this.ReplyParentURI = source["ReplyParentURI"];
 	        this.ThreadRootURI = source["ThreadRootURI"];
 	    }
 	}
@@ -1477,6 +2021,12 @@ export namespace services {
 	    defaultDisableQuotes: boolean;
 	    interests: string[];
 	    hideVerificationBadges: boolean;
+	    birthDate?: string;
+	    declaredAgeOver13?: boolean;
+	    declaredAgeOver16?: boolean;
+	    declaredAgeOver18?: boolean;
+	    liveEventHideAllFeeds: boolean;
+	    liveEventHiddenFeedIds?: string[];
 	
 	    static createFrom(source: any = {}) {
 	        return new PreferencesDTO(source);
@@ -1500,6 +2050,12 @@ export namespace services {
 	        this.defaultDisableQuotes = source["defaultDisableQuotes"];
 	        this.interests = source["interests"];
 	        this.hideVerificationBadges = source["hideVerificationBadges"];
+	        this.birthDate = source["birthDate"];
+	        this.declaredAgeOver13 = source["declaredAgeOver13"];
+	        this.declaredAgeOver16 = source["declaredAgeOver16"];
+	        this.declaredAgeOver18 = source["declaredAgeOver18"];
+	        this.liveEventHideAllFeeds = source["liveEventHideAllFeeds"];
+	        this.liveEventHiddenFeedIds = source["liveEventHiddenFeedIds"];
 	    }
 	
 		convertValues(a: any, classs: any, asMap: boolean = false): any {
@@ -1570,6 +2126,7 @@ export namespace services {
 	    verifiedBy?: string[];
 	    allowActivitySubscriptions?: string;
 	    germMessageMeUrl?: string;
+	    germShowButtonTo?: string;
 	    status?: ActorStatusDTO;
 	
 	    static createFrom(source: any = {}) {
@@ -1609,6 +2166,7 @@ export namespace services {
 	        this.verifiedBy = source["verifiedBy"];
 	        this.allowActivitySubscriptions = source["allowActivitySubscriptions"];
 	        this.germMessageMeUrl = source["germMessageMeUrl"];
+	        this.germShowButtonTo = source["germShowButtonTo"];
 	        this.status = this.convertValues(source["status"], ActorStatusDTO);
 	    }
 	
@@ -1687,6 +2245,7 @@ export namespace services {
 	    did: string;
 	    handle: string;
 	    isActive: boolean;
+	    authType?: string;
 	
 	    static createFrom(source: any = {}) {
 	        return new SavedAccountDTO(source);
@@ -1697,6 +2256,7 @@ export namespace services {
 	        this.did = source["did"];
 	        this.handle = source["handle"];
 	        this.isActive = source["isActive"];
+	        this.authType = source["authType"];
 	    }
 	}
 	export class SavedFeedDTO {
@@ -1750,6 +2310,32 @@ export namespace services {
 		    }
 		    return a;
 		}
+	}
+	export class ServerDescriptionDTO {
+	    did: string;
+	    availableUserDomains: string[];
+	    inviteCodeRequired: boolean;
+	    phoneVerificationRequired: boolean;
+	    privacyPolicyUrl?: string;
+	    termsOfServiceUrl?: string;
+	    contactEmail?: string;
+	    blobUploadLimit?: number;
+	
+	    static createFrom(source: any = {}) {
+	        return new ServerDescriptionDTO(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.did = source["did"];
+	        this.availableUserDomains = source["availableUserDomains"];
+	        this.inviteCodeRequired = source["inviteCodeRequired"];
+	        this.phoneVerificationRequired = source["phoneVerificationRequired"];
+	        this.privacyPolicyUrl = source["privacyPolicyUrl"];
+	        this.termsOfServiceUrl = source["termsOfServiceUrl"];
+	        this.contactEmail = source["contactEmail"];
+	        this.blobUploadLimit = source["blobUploadLimit"];
+	    }
 	}
 	export class StarterPackDTO {
 	    uri: string;
@@ -1902,6 +2488,22 @@ export namespace services {
 		}
 	}
 	
+	export class TaggedSuggestionDTO {
+	    tag: string;
+	    subjectType: string;
+	    subject: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new TaggedSuggestionDTO(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.tag = source["tag"];
+	        this.subjectType = source["subjectType"];
+	        this.subject = source["subject"];
+	    }
+	}
 	export class TrendDTO {
 	    topic: string;
 	    displayName: string;
@@ -1960,6 +2562,56 @@ export namespace services {
 		    return a;
 		}
 	}
+	export class TrendingTopicDTO {
+	    topic: string;
+	    displayName: string;
+	    description: string;
+	    link: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new TrendingTopicDTO(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.topic = source["topic"];
+	        this.displayName = source["displayName"];
+	        this.description = source["description"];
+	        this.link = source["link"];
+	    }
+	}
+	export class TrendingTopicsDTO {
+	    topics: TrendingTopicDTO[];
+	    suggested: TrendingTopicDTO[];
+	
+	    static createFrom(source: any = {}) {
+	        return new TrendingTopicsDTO(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.topics = this.convertValues(source["topics"], TrendingTopicDTO);
+	        this.suggested = this.convertValues(source["suggested"], TrendingTopicDTO);
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
 	export class UpdateInfoDTO {
 	    hasUpdate: boolean;
 	    currentVersion: string;
@@ -1980,6 +2632,7 @@ export namespace services {
 	}
 	
 	
+	
 	export class VideoUploadLimitsDTO {
 	    canUpload: boolean;
 	    remainingDailyVideos: number;
@@ -1998,6 +2651,32 @@ export namespace services {
 	        this.remainingDailyBytes = source["remainingDailyBytes"];
 	        this.message = source["message"];
 	        this.error = source["error"];
+	    }
+	}
+	export class VideoUploadStatusDTO {
+	    jobId: string;
+	    state: string;
+	    partCount: number;
+	    partSizeBytes: number;
+	    receivedParts?: number[];
+	    expiresAt?: string;
+	    failureReason?: string;
+	    completedJobId?: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new VideoUploadStatusDTO(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.jobId = source["jobId"];
+	        this.state = source["state"];
+	        this.partCount = source["partCount"];
+	        this.partSizeBytes = source["partSizeBytes"];
+	        this.receivedParts = source["receivedParts"];
+	        this.expiresAt = source["expiresAt"];
+	        this.failureReason = source["failureReason"];
+	        this.completedJobId = source["completedJobId"];
 	    }
 	}
 

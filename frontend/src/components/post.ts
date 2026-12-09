@@ -1,7 +1,7 @@
 import type Hls from 'hls.js';
 import { linkify, esc, escUrl, renderProfileLink } from '../utils/helpers';
 import { formatPostDate } from '../utils/format';
-import { announcePolite, announceAssertive, getPostAccessibleLabel, formatAuthor } from '../utils/a11y';
+import { announcePolite, announceAssertive, getPostAccessibleLabel, formatAuthor, isWindowActive } from '../utils/a11y';
 import { confirmDialog, promptDialog, promptReportDetails } from '../utils/dialog';
 import { state } from '../config/state';
 import type { PostView, ImageDTO } from '../types/dto';
@@ -71,11 +71,15 @@ let visibilityObserver: IntersectionObserver | null = null;
  * every minute and most of it is below the fold, which is exactly that case.
  */
 const registeredVideos = new Set<HTMLVideoElement>();
+const visibleVideos = new Set<HTMLVideoElement>();
 
 /** Reclaims registered videos whose element has left the document. */
 let sweepTimer: number | null = null;
+let resumeMediaTimer: number | null = null;
+let mediaLifecycleBound = false;
 
 const SWEEP_INTERVAL_MS = 30_000;
+const FOCUS_RESUME_DELAY_MS = 200;
 
 function stopSweep(): void {
   if (sweepTimer !== null) {
@@ -84,8 +88,59 @@ function stopSweep(): void {
   }
 }
 
+function suspendAllMedia(): void {
+  if (resumeMediaTimer !== null) {
+    clearTimeout(resumeMediaTimer);
+    resumeMediaTimer = null;
+  }
+  for (const video of [...registeredVideos]) {
+    if (!video.isConnected) {
+      forgetVideo(video);
+    } else {
+      releasePlayer(video);
+    }
+  }
+  document.querySelectorAll<HTMLVideoElement>('video').forEach(v => {
+    if (!v.paused) {
+      try { v.pause(); } catch { /* already gone */ }
+    }
+  });
+}
+
+function scheduleResumeVisibleMedia(): void {
+  if (resumeMediaTimer !== null) {
+    clearTimeout(resumeMediaTimer);
+  }
+  resumeMediaTimer = window.setTimeout(() => {
+    resumeMediaTimer = null;
+    if (!isWindowActive()) return;
+    for (const video of [...visibleVideos]) {
+      if (!video.isConnected) {
+        forgetVideo(video);
+        continue;
+      }
+      engagePlayer(video);
+    }
+  }, FOCUS_RESUME_DELAY_MS);
+}
+
+function ensureMediaLifecycleBound(): void {
+  if (mediaLifecycleBound) return;
+  mediaLifecycleBound = true;
+  window.addEventListener('blur', suspendAllMedia);
+  window.addEventListener('focus', scheduleResumeVisibleMedia);
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) {
+      suspendAllMedia();
+    } else {
+      scheduleResumeVisibleMedia();
+    }
+  });
+}
+
 /** Releases `video` and stops tracking it altogether. */
 function forgetVideo(video: HTMLVideoElement): void {
+  visibleVideos.delete(video);
   releasePlayer(video);
   visibilityObserver?.unobserve(video);
   registeredVideos.delete(video);
@@ -144,6 +199,7 @@ function releasePlayer(video: HTMLVideoElement): void {
 
 /** Builds the player for `video` and starts loading, if it has none yet. */
 function engagePlayer(video: HTMLVideoElement): void {
+  if (!isWindowActive()) return;
   if (activePlayers.has(video) || pendingVideos.has(video)) return;
 
   const shouldAutoplay = video.dataset.autoplay === 'true';
@@ -193,8 +249,12 @@ function onVisibilityChange(entries: IntersectionObserverEntry[]): void {
     const video = entry.target as HTMLVideoElement;
 
     if (entry.isIntersecting) {
-      engagePlayer(video);
+      visibleVideos.add(video);
+      if (isWindowActive()) {
+        engagePlayer(video);
+      }
     } else if (video.isConnected) {
+      visibleVideos.delete(video);
       // Scrolled away but still in the page, so it may come back.
       releasePlayer(video);
     } else {
@@ -230,6 +290,7 @@ export function registerInlineVideo(video: HTMLVideoElement, src: string, autopl
 }
 
 function observeVideo(video: HTMLVideoElement): void {
+  ensureMediaLifecycleBound();
   registeredVideos.add(video);
 
   if (video.isConnected) {
@@ -245,6 +306,7 @@ function observeVideo(video: HTMLVideoElement): void {
 }
 
 export function bindContainerVideos(container: HTMLElement): void {
+  ensureMediaLifecycleBound();
   if (!visibilityObserver) {
     visibilityObserver = new IntersectionObserver(onVisibilityChange, { rootMargin: '200px' });
   }
@@ -260,6 +322,14 @@ export function bindContainerVideos(container: HTMLElement): void {
   if (registeredVideos.size > 0 && sweepTimer === null) {
     sweepTimer = window.setInterval(sweepDetachedVideos, SWEEP_INTERVAL_MS);
   }
+}
+
+export function suspendContainerVideos(container: HTMLElement): void {
+  const videos = container.querySelectorAll<HTMLVideoElement>('video');
+  videos.forEach(v => {
+    visibleVideos.delete(v);
+    releasePlayer(v);
+  });
 }
 
 export function cleanupContainerVideos(container: HTMLElement): void {
@@ -817,6 +887,9 @@ function ensurePostDelegation(): void {
             count += 1;
             post.likeCount = count;
             if (likeMetric) likeMetric.textContent = i18n.t('post.metricLikesCount', { count: count.toString() });
+            if (state.currentFeedUri && post.feedContext) {
+              window.go.services.FeedService.SendFeedInteraction(state.currentFeedUri, post.uri, 'app.bsky.feed.defs#interactionLike', post.feedContext).catch(() => {});
+            }
           }
         } catch (err: unknown) {
           announceAssertive(i18n.t('post.error', { error: String(err) }));
@@ -849,6 +922,9 @@ function ensurePostDelegation(): void {
             count += 1;
             post.repostCount = count;
             if (repostMetric) repostMetric.textContent = i18n.t('post.metricRepostsCount', { count: count.toString() });
+            if (state.currentFeedUri && post.feedContext) {
+              window.go.services.FeedService.SendFeedInteraction(state.currentFeedUri, post.uri, 'app.bsky.feed.defs#interactionRepost', post.feedContext).catch(() => {});
+            }
           }
         } catch (err: unknown) {
           announceAssertive(i18n.t('post.error', { error: String(err) }));
@@ -859,12 +935,18 @@ function ensurePostDelegation(): void {
 
     if (btn.classList.contains('btn-reply')) {
       e.stopPropagation();
+      if (state.currentFeedUri && post.feedContext) {
+        window.go.services.FeedService.SendFeedInteraction(state.currentFeedUri, post.uri, 'app.bsky.feed.defs#interactionReply', post.feedContext).catch(() => {});
+      }
       openComposeModal('reply', { uri: post.uri, cid: post.cid, authorHandle: post.authorHandle, authorPronouns: post.authorPronouns });
       return;
     }
 
     if (btn.classList.contains('btn-quote')) {
       e.stopPropagation();
+      if (state.currentFeedUri && post.feedContext) {
+        window.go.services.FeedService.SendFeedInteraction(state.currentFeedUri, post.uri, 'app.bsky.feed.defs#interactionQuote', post.feedContext).catch(() => {});
+      }
       openComposeModal('quote', { uri: post.uri, cid: post.cid, authorHandle: post.authorHandle, authorPronouns: post.authorPronouns });
       return;
     }

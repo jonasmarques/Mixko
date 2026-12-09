@@ -6,16 +6,29 @@ import { getFilePathOrDataUrl, imageFileToDataUrl, esc, escUrl, countGraphemes }
 import { initGifModal, openGifPicker } from '../components/gif_modal';
 import { i18n, translateError } from '../utils/i18n';
 import { MentionAutocomplete } from '../components/mention_autocomplete';
+import type { DraftInputDTO, VideoCaptionInputDTO } from '../types/dto';
 
 export let selectedImages: string[] = [];
 export let selectedVideo: string = "";
 export let selectedVideoWidth: number = 0;
 export let selectedVideoHeight: number = 0;
 export let selectedCaptionPath: string = "";
+export let selectedCaptions: VideoCaptionInputDTO[] = [];
 export let selectedGifUrl: string = "";
 export let selectedGifAlt: string = "";
 export let postCount = 1;
 export let currentEditingDraftId: string | null = null;
+
+function getOrCreateMixkoDeviceId(): string {
+    let id = localStorage.getItem('mixkoDeviceId');
+    if (!id) {
+        id = (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function')
+            ? crypto.randomUUID()
+            : `mixko-${Date.now()}-${Math.random().toString(16).slice(2)}`;
+        localStorage.setItem('mixkoDeviceId', id);
+    }
+    return id;
+}
 
 /**
  * Posts of the thread being published that already went out. After a failure
@@ -133,13 +146,11 @@ export function openComposeModal(mode: 'post' | 'reply' | 'quote' = 'post', targ
   
   if (postTextInput) {
       postTextInput.value = "";
-      postTextInput.focus();
       requestAnimationFrame(() => {
-          postTextInput.focus();
+          if (document.activeElement !== postTextInput) {
+              postTextInput.focus();
+          }
       });
-      setTimeout(() => {
-          postTextInput.focus();
-      }, 50);
   }
   updateCharCounter("");
   
@@ -157,7 +168,12 @@ export function openComposeModal(mode: 'post' | 'reply' | 'quote' = 'post', targ
   
   document.querySelectorAll<HTMLInputElement>('.post-self-label').forEach(cb => { cb.checked = false; });
   const disableQuotesInput = document.getElementById('post-disable-quotes') as HTMLInputElement | null;
-  if (disableQuotesInput) disableQuotesInput.checked = false;
+  if (disableQuotesInput) disableQuotesInput.checked = state.defaultDisableQuotes === true;
+  const videoAsGifInput = document.getElementById('post-video-as-gif') as HTMLInputElement | null;
+  if (videoAsGifInput) videoAsGifInput.checked = false;
+  const captionsListEl = document.getElementById('video-captions-list');
+  if (captionsListEl) captionsListEl.innerHTML = '';
+  selectedCaptions = [];
   const draftsContainer = document.getElementById('drafts-list-container');
   if (draftsContainer) {
       draftsContainer.classList.add('hidden');
@@ -570,8 +586,37 @@ export function setupCompose() {
     if (postVideoCaptionInput) {
         postVideoCaptionInput.addEventListener('change', async (e) => {
             const files = (e.target as HTMLInputElement).files;
+            const listEl = document.getElementById('video-captions-list');
+            if (listEl) listEl.innerHTML = '';
+            selectedCaptions = [];
             if (files && files.length > 0) {
-                selectedCaptionPath = await getFilePathOrDataUrl(files[0]);
+                const defaultLang = (document.getElementById('post-language') as HTMLSelectElement | null)?.value || 'pt';
+                const limit = Math.min(files.length, 20);
+                for (let i = 0; i < limit; i++) {
+                    const file = files[i];
+                    const dataUrl = await getFilePathOrDataUrl(file);
+                    const guessedLang = (file.name.match(/\.([a-z]{2})(?:-[A-Z]{2})?\.vtt$/i)?.[1] || defaultLang).toLowerCase();
+                    const entry: VideoCaptionInputDTO = { path: dataUrl, lang: guessedLang };
+                    selectedCaptions.push(entry);
+                    if (listEl) {
+                        const row = document.createElement('div');
+                        row.style.cssText = 'display:flex; gap:6px; align-items:center; font-size:0.85em;';
+                        const nameSpan = document.createElement('span');
+                        nameSpan.textContent = file.name;
+                        const langInput = document.createElement('input');
+                        langInput.type = 'text';
+                        langInput.value = guessedLang;
+                        langInput.style.width = '55px';
+                        langInput.setAttribute('aria-label', `${file.name} lang`);
+                        langInput.addEventListener('input', () => {
+                            entry.lang = langInput.value.trim() || defaultLang;
+                        });
+                        row.appendChild(nameSpan);
+                        row.appendChild(langInput);
+                        listEl.appendChild(row);
+                    }
+                }
+                selectedCaptionPath = selectedCaptions[0]?.path || "";
             } else {
                 selectedCaptionPath = "";
             }
@@ -672,7 +717,43 @@ export function setupCompose() {
             const threadgate = postThreadgateInput ? postThreadgateInput.value : 'everybody';
             const disableQuotes = (document.getElementById('post-disable-quotes') as HTMLInputElement | null)?.checked === true;
             try {
-                if (currentEditingDraftId && window.go.services.PostBuilderService.UpdateThreadDraft) {
+                if (window.go.services.PostBuilderService.SaveDraftFull) {
+                    const altInputs = document.querySelectorAll<HTMLInputElement>('.alt-text-input');
+                    const draftImages = selectedImages.map((imgPath, idx) => ({
+                        localPath: imgPath.slice(0, 1000),
+                        alt: altInputs[idx]?.value?.trim() || '',
+                    }));
+                    const vAlt = (document.getElementById('video-alt') as HTMLInputElement | null)?.value?.trim() || '';
+                    const draftVideos = selectedVideo ? [{
+                        localPath: selectedVideo.slice(0, 1000),
+                        alt: vAlt,
+                    }] : [];
+                    const draftExternals = post0State.fetchedLinkUrl ? [{ uri: post0State.fetchedLinkUrl }] : [];
+                    const draftRecords = (state.composeMode === 'quote' && state.composeTarget?.uri && state.composeTarget?.cid)
+                        ? [{ uri: state.composeTarget.uri, cid: state.composeTarget.cid }]
+                        : [];
+                    const payload: DraftInputDTO = {
+                        id: currentEditingDraftId || undefined,
+                        posts: allPosts,
+                        langs: lang ? [lang] : [],
+                        selfLabels,
+                        threadgateAllow: [threadgate],
+                        disableQuotes,
+                        deviceId: getOrCreateMixkoDeviceId(),
+                        deviceName: 'Mixko Desktop',
+                        images: draftImages,
+                        videos: draftVideos,
+                        externals: draftExternals,
+                        records: draftRecords,
+                    };
+                    const savedId = await window.go.services.PostBuilderService.SaveDraftFull(payload);
+                    if (currentEditingDraftId) {
+                        announceAssertive(i18n.t('sec2.draftUpdatedMsg'));
+                    } else {
+                        if (savedId) currentEditingDraftId = savedId;
+                        announceAssertive(i18n.t('sec2.draftSaved'));
+                    }
+                } else if (currentEditingDraftId && window.go.services.PostBuilderService.UpdateThreadDraft) {
                     await window.go.services.PostBuilderService.UpdateThreadDraft(currentEditingDraftId, allPosts, lang ? [lang] : [], selfLabels, [threadgate], disableQuotes);
                     announceAssertive(i18n.t('sec2.draftUpdatedMsg'));
                 } else if (window.go.services.PostBuilderService.CreateThreadDraft) {
@@ -977,8 +1058,36 @@ export function setupCompose() {
                 const pLabels = i === 0 ? selfLabels : [];
                 const pCaption = i === 0 ? selectedCaptionPath : "";
                 const pCaptionLang = language || 'pt';
+                const pCaptions = i === 0 ? (selectedCaptions.length > 0 ? selectedCaptions : (pCaption ? [{ path: pCaption, lang: pCaptionLang }] : [])) : [];
+                const videoAsGif = i === 0 && (document.getElementById('post-video-as-gif') as HTMLInputElement | null)?.checked === true;
+                const pVideoPresentation = videoAsGif ? 'gif' : '';
 
-                if (state.composeMode === 'quote' && i === 0 && state.composeTarget) {
+                if (window.go.services.PostBuilderService.CreatePostAdvanced) {
+                    res = await window.go.services.PostBuilderService.CreatePostAdvanced({
+                        text: item.text,
+                        replyToUri: state.composeMode === 'quote' && i === 0 ? '' : progress.replyUri,
+                        replyToCid: state.composeMode === 'quote' && i === 0 ? '' : progress.replyCid,
+                        rootUri: state.composeMode === 'quote' && i === 0 ? '' : progress.rootUri,
+                        rootCid: state.composeMode === 'quote' && i === 0 ? '' : progress.rootCid,
+                        quoteUri: state.composeMode === 'quote' && i === 0 && state.composeTarget ? state.composeTarget.uri : '',
+                        quoteCid: state.composeMode === 'quote' && i === 0 && state.composeTarget ? state.composeTarget.cid : '',
+                        imagePaths: pPaths,
+                        altTexts: pAlts,
+                        videoPath: pVid,
+                        videoAlt: pVidAlt,
+                        videoPresentation: pVideoPresentation,
+                        videoWidth: pVidWidth,
+                        videoHeight: pVidHeight,
+                        captions: pCaptions,
+                        linkUrl: pLink,
+                        language: pLang,
+                        threadgate: pThreadgate,
+                        disableQuotes: i === 0 && disableQuotes,
+                        gifUrl: pGifUrl,
+                        listUris: pListUris,
+                        selfLabels: pLabels,
+                    });
+                } else if (state.composeMode === 'quote' && i === 0 && state.composeTarget) {
                     res = await window.go.services.PostBuilderService.QuotePost(item.text, state.composeTarget.uri, state.composeTarget.cid, pPaths, pAlts, pVid, pVidAlt, pLang, pThreadgate, pGifUrl, pVidWidth, pVidHeight, pListUris, pLabels, pCaption, pCaptionLang);
                 } else {
                     res = await window.go.services.PostBuilderService.CreatePost(item.text, progress.replyUri, progress.replyCid, progress.rootUri, progress.rootCid, pPaths, pAlts, pVid, pVidAlt, pLink, pLang, pThreadgate, pGifUrl, pVidWidth, pVidHeight, pListUris, pLabels, pCaption, pCaptionLang);

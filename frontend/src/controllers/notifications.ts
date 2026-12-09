@@ -1,5 +1,5 @@
 import { state } from '../config/state';
-import { announcePolite, announceAssertive, formatAuthor } from '../utils/a11y';
+import { announcePolite, announceAssertive, formatAuthor, isWindowActive } from '../utils/a11y';
 import { createPostArticle, cleanupContainerVideos, bindContainerVideos } from '../components/post';
 import { i18n } from '../utils/i18n';
 import { markPageLoaded, pagesLoadedFor, resetPagesLoaded, restoreFocusAfterReload, restoreKeyOf } from '../utils/pagination';
@@ -34,6 +34,10 @@ function syncNotifFilterBarUI(filterBar: HTMLElement): void {
   const priorityCb = document.getElementById('notif-filter-priority') as HTMLInputElement | null;
   if (priorityCb) {
     priorityCb.checked = state.notifFilterPriority;
+  }
+  const groupedCb = document.getElementById('notif-filter-grouped') as HTMLInputElement | null;
+  if (groupedCb) {
+    groupedCb.checked = state.notifUseServerGrouping;
   }
 }
 
@@ -161,6 +165,15 @@ export async function loadNotifications(loadMore = false, keepFocus = false, sil
         loadNotifications(false);
       });
     }
+    const groupedCb = document.getElementById('notif-filter-grouped') as HTMLInputElement | null;
+    if (groupedCb) {
+      groupedCb.checked = state.notifUseServerGrouping;
+      groupedCb.addEventListener('change', () => {
+        state.notifUseServerGrouping = groupedCb.checked;
+        state.focusedPostIndex = -1;
+        loadNotifications(false);
+      });
+    }
   }
 
   if (filterBar) syncNotifFilterBarUI(filterBar);
@@ -182,9 +195,18 @@ export async function loadNotifications(loadMore = false, keepFocus = false, sil
   }
     try {
       const reasons = state.notifFilterReason ? state.notifFilterReason.split(',').filter(Boolean) : [];
-      const res = (reasons.length > 0 || state.notifFilterPriority)
-        ? await window.go.services.NotificationsService.GetNotificationsFiltered(state.notificationsCursor, reasons, state.notifFilterPriority)
-        : await window.go.services.NotificationsService.GetNotifications(state.notificationsCursor);
+      let res;
+      if (state.notifUseServerGrouping && reasons.length === 0 && !state.notifFilterPriority && window.go.services.NotificationsService.GetGroupedNotifications) {
+        try {
+          res = await window.go.services.NotificationsService.GetGroupedNotifications(state.notificationsCursor, '');
+        } catch {
+          res = await window.go.services.NotificationsService.GetNotifications(state.notificationsCursor);
+        }
+      } else {
+        res = (reasons.length > 0 || state.notifFilterPriority)
+          ? await window.go.services.NotificationsService.GetNotificationsFiltered(state.notificationsCursor, reasons, state.notifFilterPriority)
+          : await window.go.services.NotificationsService.GetNotifications(state.notificationsCursor);
+      }
       if (res) markPageLoaded('notifications');
       const rawNotifications = (res && res.notifications) ? res.notifications : [];
       const filteredNotifications = reasons.length > 0
@@ -407,7 +429,7 @@ export async function loadNotifications(loadMore = false, keepFocus = false, sil
       }
     }
     state.tabStates['notifications'].loaded = true;
-    if (!loadMore && state.currentPosts.length > 0) {
+    if (!loadMore && state.currentPosts.length > 0 && isWindowActive()) {
         const focused = await restoreFocusAfterReload({
             tab: 'notifications',
             targetUri: keepFocus ? targetUri : "",
@@ -423,7 +445,7 @@ export async function loadNotifications(loadMore = false, keepFocus = false, sil
         const wasHoldingPlace = keepFocus && Boolean(targetUri);
         if (!focused && (wasHoldingPlace || state.focusedPostIndex === -1)) {
             state.focusedPostIndex = 0;
-            state.currentPosts[0].focus();
+            if (isWindowActive() && !document.querySelector('dialog[open]')) { state.currentPosts[0].focus(); }
         } else if (state.focusedPostIndex >= state.currentPosts.length) {
             // The rebuilt list is shorter than where the saved index pointed.
             state.focusedPostIndex = state.currentPosts.length - 1;

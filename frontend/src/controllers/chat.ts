@@ -43,6 +43,8 @@ export async function loadChat(loadMore = false) {
           <div style="display:flex; gap:6px; flex-wrap:wrap;">
             <button id="btn-convo-requests" type="button" style="padding:6px 12px;">${esc(i18n.t('sec2.convoRequestsBtn'))}</button>
             <button id="btn-join-group-link" type="button" style="padding:6px 12px;">${esc(i18n.t('sec2.joinGroupByLinkBtn'))}</button>
+            <button id="btn-withdraw-join-request" type="button" style="padding:6px 12px;">${esc(i18n.t('v24.withdrawJoinRequestBtn'))}</button>
+            <button id="btn-batch-send-chat" type="button" style="padding:6px 12px;">${esc(i18n.t('v24.batchSendChatBtn'))}</button>
             <button id="btn-mark-all-chats-read" type="button" style="padding:6px 12px;">${i18n.t('extended.markAllReadBtn')}</button>
             <button id="btn-new-group-chat" type="button" style="padding:6px 12px;">${i18n.t('extended.newGroupBtn')}</button>
             <button id="btn-new-chat" type="button" style="padding:6px 12px;">${i18n.t('chat.newChatBtn')}</button>
@@ -136,8 +138,50 @@ export async function loadChat(loadMore = false) {
             announceAssertive(i18n.t('sec2.joinGroupSuccessMsg'));
             openChatConvo(joined.id, joined.groupName || preview.name, false, Boolean(joined.muted), joined);
           } else {
+            if (preview.convoId) {
+              state.lastPendingJoinConvoId = preview.convoId;
+            }
             announceAssertive(i18n.t('sec2.joinGroupPendingMsg'));
           }
+        } catch (err: unknown) {
+          announceAssertive(String(err));
+        }
+      });
+
+      document.getElementById('btn-withdraw-join-request')?.addEventListener('click', async () => {
+        const convoId = await promptDialog(
+          i18n.t('v24.withdrawJoinRequestPrompt'),
+          state.lastPendingJoinConvoId || '',
+          i18n.t('v24.withdrawJoinRequestBtn')
+        );
+        if (!convoId || !convoId.trim()) return;
+        try {
+          await window.go.services.ChatService.WithdrawGroupJoinRequest(convoId.trim());
+          if (state.lastPendingJoinConvoId === convoId.trim()) {
+            state.lastPendingJoinConvoId = '';
+          }
+          announceAssertive(i18n.t('v24.withdrawJoinRequestSuccess'));
+        } catch (err: unknown) {
+          announceAssertive(String(err));
+        }
+      });
+
+      document.getElementById('btn-batch-send-chat')?.addEventListener('click', async () => {
+        try {
+          const convos = await window.go.services.ChatService.ListConvos("");
+          if (!convos || convos.length === 0) {
+            announceAssertive(i18n.t('chat.noChats'));
+            return;
+          }
+          const listStr = convos.slice(0, 15).map((c, idx) => `${idx + 1}. ${c.isGroup && c.groupName ? c.groupName : formatConvoMembers(c.members)}`).join("\n");
+          const pick = await promptDialog(i18n.t('v24.batchSendSelectPrompt', { list: listStr }), '1', i18n.t('v24.batchSendChatBtn'));
+          if (!pick || !pick.trim()) return;
+          const selectedIds = pick.split(',').map(s => parseInt(s.trim(), 10) - 1).filter(n => !isNaN(n) && n >= 0 && n < convos.length).map(n => convos[n].id);
+          if (selectedIds.length === 0) return;
+          const msgText = await promptDialog(i18n.t('v24.batchSendMessagePrompt'), '', i18n.t('v24.batchSendChatBtn'));
+          if (!msgText || !msgText.trim()) return;
+          await window.go.services.ChatService.SendMessageBatch(selectedIds, msgText.trim(), "", "");
+          announceAssertive(i18n.t('v24.batchSendSuccess', { count: selectedIds.length.toString() }));
         } catch (err: unknown) {
           announceAssertive(String(err));
         }
@@ -280,6 +324,9 @@ export async function openChatConvo(convoId: string, members?: string, silent = 
         <button type="button" id="btn-remove-group-member" style="padding:4px 8px;">${esc(i18n.t('extended.removeGroupMemberBtn'))}</button>
         <button type="button" id="btn-toggle-lock-convo" style="padding:4px 8px;">${esc(lockBtnLabel)}</button>
         <button type="button" id="btn-group-join-link" style="padding:4px 8px;">${esc(i18n.t('extended.joinLinkBtn'))}</button>
+        <button type="button" id="btn-edit-group-join-link" style="padding:4px 8px;">${esc(i18n.t('v24.editJoinLinkBtn'))}</button>
+        <button type="button" id="btn-group-members" style="padding:4px 8px;">${esc(i18n.t('v24.groupMembersBtn'))}</button>
+        <button type="button" id="btn-send-join-link-embed" style="padding:4px 8px;">${esc(i18n.t('v24.sendJoinLinkEmbedBtn'))}</button>
         <button type="button" id="btn-group-join-requests" style="padding:4px 8px;">${esc(i18n.t('extended.joinRequestsBtn'))}</button>
       </div>
     ` : '';
@@ -296,7 +343,7 @@ export async function openChatConvo(convoId: string, members?: string, silent = 
       <div id="chat-older-messages-wrapper" style="margin-bottom:8px; display:none;">
         <button type="button" id="btn-load-older-messages" style="width:100%; padding:6px;">${i18n.t('chat.loadOlderMessages')}</button>
       </div>
-      <div id="chat-messages" aria-live="polite">${i18n.t('chat.loading')}</div>
+      <div id="chat-messages">${i18n.t('chat.loading')}</div>
       
       <div id="chat-reply-preview-container" class="hidden" style="margin-top: 10px; border-left: 3px solid var(--primary-bg, #0085ff); padding: 8px; background: rgba(0, 133, 255, 0.08); border-radius: 4px; position: relative;">
         <button type="button" id="btn-chat-cancel-reply" style="position: absolute; top: 5px; right: 5px; background: transparent; border: none; font-size: 1.1em; cursor: pointer;" data-i18n-aria="chat.cancelReplyAria">✕</button>
@@ -424,8 +471,65 @@ export async function openChatConvo(convoId: string, members?: string, silent = 
       }
     });
 
+    document.getElementById('btn-edit-group-join-link')?.addEventListener('click', async () => {
+      try {
+        const currentReq = Boolean(currentConvoMeta?.joinLinkRequireApproval);
+        const requireApproval = await confirmDialog(
+          i18n.t('v24.editJoinLinkConfirm', { current: currentReq ? i18n.t('v24.yes') : i18n.t('v24.no') }),
+          i18n.t('v24.editJoinLinkBtn')
+        );
+        const updated = await window.go.services.ChatService.EditGroupJoinLink(convoId, requireApproval);
+        if (currentConvoMeta && updated) {
+          currentConvoMeta.joinLinkRequireApproval = updated.requireApproval;
+          currentConvoMeta.joinLinkCode = updated.code || currentConvoMeta.joinLinkCode;
+          currentConvoMeta.joinLinkEnabled = updated.enabledStatus === 'enabled';
+        }
+        announceAssertive(i18n.t('v24.editJoinLinkSuccess'));
+      } catch (err: unknown) {
+        announceAssertive(String(err));
+      }
+    });
+
+    document.getElementById('btn-group-members')?.addEventListener('click', async () => {
+      try {
+        const res = await window.go.services.ChatService.GetConvoMembers(convoId, '');
+        const members = res?.members || [];
+        if (members.length === 0) {
+          announceAssertive(i18n.t('v24.noGroupMembers'));
+          return;
+        }
+        const summary = members.map((m, idx) => `${idx + 1}. ${formatAuthor(m.displayName || '', m.handle)} (@${m.handle})`).join('\n');
+        await promptDialog(i18n.t('v24.groupMembersTitle', { count: members.length.toString() }), summary, i18n.t('v24.groupMembersBtn'));
+      } catch (err: unknown) {
+        announceAssertive(String(err));
+      }
+    });
+
+    document.getElementById('btn-send-join-link-embed')?.addEventListener('click', async () => {
+      try {
+        const code = currentConvoMeta?.joinLinkCode
+          || await promptDialog(i18n.t('sec2.joinGroupPrompt'), '', i18n.t('v24.sendJoinLinkEmbedBtn'))
+          || '';
+        if (!code.trim()) return;
+        const targetHandle = await promptDialog(i18n.t('v24.sendJoinLinkTargetPrompt'), '', i18n.t('v24.sendJoinLinkEmbedBtn'));
+        if (!targetHandle || !targetHandle.trim()) return;
+        const targetProfile = await window.go.services.SocialService.GetProfile(targetHandle.trim().replace(/^@/, ''));
+        if (!targetProfile?.did) return;
+        const targetConvo = await window.go.services.ChatService.GetConvoForMembers([targetProfile.did]);
+        if (!targetConvo?.id) return;
+        const note = (await promptDialog(i18n.t('extended.sharePostDmTextPrompt'), '', i18n.t('v24.sendJoinLinkEmbedBtn'))) || '';
+        await window.go.services.ChatService.SendMessageWithJoinLink(targetConvo.id, note.trim(), code.trim());
+        announceAssertive(i18n.t('v24.sendJoinLinkSuccess', { handle: targetProfile.handle }));
+      } catch (err: unknown) {
+        announceAssertive(String(err));
+      }
+    });
+
     document.getElementById('btn-group-join-requests')?.addEventListener('click', async () => {
       try {
+        if (window.go.services.ChatService.MarkGroupJoinRequestsRead) {
+          window.go.services.ChatService.MarkGroupJoinRequestsRead(convoId).catch(() => {});
+        }
         const res = await window.go.services.ChatService.ListGroupJoinRequests(convoId, '');
         const requests = res?.requests || [];
         if (requests.length === 0) {
@@ -647,7 +751,7 @@ function buildChatMessageElement(convoId: string, msg: ChatMessageDTO): HTMLElem
   const senderPrefix = senderDisplay ? `${senderDisplay}${msgDateFormatted ? `, ${msgDateFormatted}` : ""}: ` : "";
   let accessibleLabel = `${senderPrefix}${msg.text || ""}`;
 
-  if (msg.replyToMessageText || msg.replyToSender || msg.replyToSenderDisplayName || msg.replyToSenderHandle) {
+  if (msg.replyToDeleted || msg.replyToBeforeJoin || msg.replyToMessageText || msg.replyToSender || msg.replyToSenderDisplayName || msg.replyToSenderHandle) {
       let replySenderDisplay = i18n.t('chat.replyingTo');
       const replyIsMe = msg.replyToSenderDid === state.loggedInDid || msg.replyToSender === 'Me';
       if (replyIsMe) {
@@ -660,10 +764,13 @@ function buildChatMessageElement(convoId: string, msg: ChatMessageDTO): HTMLElem
       const replySenderHtml = (!replyIsMe && msg.replyToSenderHandle)
         ? renderProfileLink(msg.replyToSenderHandle, replySenderDisplay)
         : esc(replySenderDisplay);
+      const replyBodyText = msg.replyToDeleted
+        ? i18n.t('v24.replyDeletedLabel')
+        : (msg.replyToBeforeJoin ? i18n.t('v24.replyBeforeJoinLabel') : (msg.replyToMessageText || ""));
       replyInfo = `<div style="border-left: 3px solid var(--brand-color, #1da1f2); padding-left: 10px; margin-bottom: 10px; font-size: 0.9em; opacity: 0.85; background: rgba(29, 161, 242, 0.08); padding: 6px 10px; border-radius: 4px;">
-          <strong>↩ ${replySenderHtml}:</strong> ${linkify(msg.replyToMessageText || "")}
+          <strong>↩ ${replySenderHtml}:</strong> ${msg.replyToDeleted || msg.replyToBeforeJoin ? `<em>${esc(replyBodyText)}</em>` : linkify(replyBodyText)}
       </div>`;
-      accessibleLabel = i18n.t('chat.replyingToAccessible', { msg: msg.replyToMessageText || "", rest: accessibleLabel });
+      accessibleLabel = i18n.t('chat.replyingToAccessible', { msg: replyBodyText, rest: accessibleLabel });
   }
   
   const reactionCounts: Record<string, { count: number; isMine: boolean }> = {};

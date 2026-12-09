@@ -2,6 +2,9 @@ package services
 
 import (
 	"context"
+	"crypto/ed25519"
+	"crypto/rand"
+	"encoding/base64"
 	"encoding/json"
 	"fmt"
 	"net/http"
@@ -274,6 +277,20 @@ func (s *SocialService) GetPreferences() (*PreferencesDTO, error) {
 			}
 			if pref.ActorDefs_VerificationPrefs != nil && pref.ActorDefs_VerificationPrefs.HideBadges != nil {
 				out.HideVerificationBadges = *pref.ActorDefs_VerificationPrefs.HideBadges
+			}
+			if pref.ActorDefs_PersonalDetailsPref != nil && pref.ActorDefs_PersonalDetailsPref.BirthDate != nil {
+				out.BirthDate = *pref.ActorDefs_PersonalDetailsPref.BirthDate
+			}
+			if pref.ActorDefs_DeclaredAgePref != nil {
+				out.DeclaredAgeOver13 = pref.ActorDefs_DeclaredAgePref.IsOverAge13
+				out.DeclaredAgeOver16 = pref.ActorDefs_DeclaredAgePref.IsOverAge16
+				out.DeclaredAgeOver18 = pref.ActorDefs_DeclaredAgePref.IsOverAge18
+			}
+			if pref.ActorDefs_LiveEventPreferences != nil {
+				if pref.ActorDefs_LiveEventPreferences.HideAllFeeds != nil {
+					out.LiveEventHideAllFeeds = *pref.ActorDefs_LiveEventPreferences.HideAllFeeds
+				}
+				out.LiveEventHiddenFeedIds = append(out.LiveEventHiddenFeedIds, pref.ActorDefs_LiveEventPreferences.HiddenFeedIds...)
 			}
 		}
 		return nil
@@ -682,19 +699,47 @@ func parseProfileIdentityLabels(labels []*atproto.LabelDefs_Label) (bool, bool) 
 	return isBot, hideFromLoggedOut
 }
 
-func parseProfileAssociatedExtra(assoc *bsky.ActorDefs_ProfileAssociated) (string, string) {
+func parseProfileAssociatedExtra(assoc *bsky.ActorDefs_ProfileAssociated) (string, string, string) {
 	if assoc == nil {
-		return "", ""
+		return "", "", ""
 	}
 	allowSubs := ""
 	if assoc.ActivitySubscription != nil {
 		allowSubs = assoc.ActivitySubscription.AllowSubscriptions
 	}
 	germURL := ""
+	germShowButtonTo := ""
 	if assoc.Germ != nil {
-		germURL = assoc.Germ.MessageMeUrl
+		germURL = strings.TrimSpace(assoc.Germ.MessageMeUrl)
+		germShowButtonTo = strings.TrimSpace(assoc.Germ.ShowButtonTo)
 	}
-	return allowSubs, germURL
+	return allowSubs, germURL, germShowButtonTo
+}
+
+func buildGermMessageMeURL(rawURL, showButtonTo, viewerDID, targetDID string, targetFollowsViewer bool) string {
+	rawURL = strings.TrimSpace(rawURL)
+	if rawURL == "" {
+		return ""
+	}
+	switch strings.TrimSpace(showButtonTo) {
+	case "none":
+		return ""
+	case "usersIFollow":
+		if !targetFollowsViewer {
+			return ""
+		}
+	case "everyone", "":
+	default:
+		return ""
+	}
+	parsed, err := url.Parse(rawURL)
+	if err != nil || (parsed.Scheme != "http" && parsed.Scheme != "https") {
+		return ""
+	}
+	if parsed.Fragment == "" && viewerDID != "" && targetDID != "" {
+		parsed.Fragment = targetDID + "+" + viewerDID
+	}
+	return parsed.String()
 }
 
 type profileLinkViewRaw struct {
@@ -843,7 +888,8 @@ func (s *SocialService) GetProfile(actor string) (*ProfileDTO, error) {
 
 		verified, trustedVerifier, verifiedBy := parseVerificationState(res.Verification)
 		isBot, hideFromLoggedOut := parseProfileIdentityLabels(res.Labels)
-		allowActivitySubs, germMessageMeURL := parseProfileAssociatedExtra(res.Associated)
+		allowActivitySubs, rawGermURL, germShowButtonTo := parseProfileAssociatedExtra(res.Associated)
+		germMessageMeURL := buildGermMessageMeURL(rawGermURL, germShowButtonTo, c.Auth.Did, res.Did, viewerFollowedBy != "")
 		if resolvedWebsite != "" {
 			website = resolvedWebsite
 		}
@@ -882,6 +928,7 @@ func (s *SocialService) GetProfile(actor string) (*ProfileDTO, error) {
 			VerifiedBy:                         verifiedBy,
 			AllowActivitySubscriptions:         allowActivitySubs,
 			GermMessageMeURL:                   germMessageMeURL,
+			GermShowButtonTo:                   germShowButtonTo,
 			Status:                             parseActorStatusView(res.Status),
 		}
 		return nil
@@ -903,7 +950,7 @@ func ParseProfileView(view *bsky.ActorDefs_ProfileView) *ProfileDTO {
 
 	verified, trustedVerifier, verifiedBy := parseVerificationState(view.Verification)
 	isBot, hideFromLoggedOut := parseProfileIdentityLabels(view.Labels)
-	allowActivitySubs, germMessageMeURL := parseProfileAssociatedExtra(view.Associated)
+	allowActivitySubs, germMessageMeURL, germShowButtonTo := parseProfileAssociatedExtra(view.Associated)
 
 	return &ProfileDTO{
 		DID:                        view.Did,
@@ -920,6 +967,7 @@ func ParseProfileView(view *bsky.ActorDefs_ProfileView) *ProfileDTO {
 		VerifiedBy:                 verifiedBy,
 		AllowActivitySubscriptions: allowActivitySubs,
 		GermMessageMeURL:           germMessageMeURL,
+		GermShowButtonTo:           germShowButtonTo,
 		Status:                     parseActorStatusView(view.Status),
 	}
 }
@@ -939,7 +987,7 @@ func ParseProfileViewBasic(view *bsky.ActorDefs_ProfileViewBasic) *ProfileDTO {
 
 	verified, trustedVerifier, verifiedBy := parseVerificationState(view.Verification)
 	isBot, hideFromLoggedOut := parseProfileIdentityLabels(view.Labels)
-	allowActivitySubs, germMessageMeURL := parseProfileAssociatedExtra(view.Associated)
+	allowActivitySubs, germMessageMeURL, germShowButtonTo := parseProfileAssociatedExtra(view.Associated)
 
 	return &ProfileDTO{
 		DID:                        view.Did,
@@ -955,6 +1003,7 @@ func ParseProfileViewBasic(view *bsky.ActorDefs_ProfileViewBasic) *ProfileDTO {
 		VerifiedBy:                 verifiedBy,
 		AllowActivitySubscriptions: allowActivitySubs,
 		GermMessageMeURL:           germMessageMeURL,
+		GermShowButtonTo:           germShowButtonTo,
 		Status:                     parseActorStatusView(view.Status),
 	}
 }
@@ -3325,6 +3374,375 @@ func (s *SocialService) UndoOptOutReferenceList(optOutUri string) error {
 	return s.clientMgr.WithClient(ctx, func(c *xrpc.Client) error {
 		_, err := atproto.RepoDeleteRecord(ctx, c, &atproto.RepoDeleteRecord_Input{
 			Collection: "app.bsky.graph.referencelistoptout",
+			Repo:       c.Auth.Did,
+			Rkey:       rkey,
+		})
+		return err
+	})
+}
+
+func (s *SocialService) GetGermDeclaration() (*GermDeclarationDTO, error) {
+	ctx, cancel := s.clientMgr.NewContext()
+	defer cancel()
+	out := &GermDeclarationDTO{
+		ShowButtonTo: "none",
+	}
+	err := s.clientMgr.WithClient(ctx, func(c *xrpc.Client) error {
+		res, err := s.rawRepoGetRecord(ctx, c, c.Auth.Did, "com.germnetwork.declaration", "self")
+		if err != nil || res == nil || len(res.Value) == 0 {
+			return nil
+		}
+		raw := res.Value
+		out.Exists = true
+		if v, ok := raw["version"].(string); ok {
+			out.Version = v
+		}
+		if mm, ok := raw["messageMe"].(map[string]interface{}); ok {
+			if policy, ok := mm["showButtonTo"].(string); ok && policy != "" {
+				out.ShowButtonTo = policy
+			}
+			if u, ok := mm["messageMeUrl"].(string); ok {
+				out.MessageMeURL = strings.TrimSpace(u)
+			}
+		}
+		return nil
+	})
+	return out, err
+}
+
+func (s *SocialService) UpdateGermDeclaration(showButtonTo string, messageMeURL string) error {
+	policy := strings.TrimSpace(showButtonTo)
+	if policy == "" {
+		policy = "none"
+	}
+	if policy != "none" && policy != "usersIFollow" && policy != "everyone" {
+		return fmt.Errorf("invalid Germ showButtonTo policy: %s", policy)
+	}
+	targetURL := strings.TrimSpace(messageMeURL)
+	if targetURL != "" {
+		parsed, err := url.Parse(targetURL)
+		if err != nil || (parsed.Scheme != "http" && parsed.Scheme != "https") {
+			return fmt.Errorf("invalid Germ messageMeUrl: %s", targetURL)
+		}
+		parsed.Fragment = ""
+		targetURL = parsed.String()
+	}
+
+	ctx, cancel := s.clientMgr.NewContext()
+	defer cancel()
+	return s.clientMgr.WithClient(ctx, func(c *xrpc.Client) error {
+		var raw map[string]interface{}
+		existingRes, err := s.rawRepoGetRecord(ctx, c, c.Auth.Did, "com.germnetwork.declaration", "self")
+		if err == nil && existingRes != nil && len(existingRes.Value) > 0 {
+			raw = existingRes.Value
+		}
+		if raw == nil {
+			if policy == "none" && targetURL == "" {
+				return nil
+			}
+			pub, _, keyErr := ed25519.GenerateKey(rand.Reader)
+			if keyErr != nil {
+				return keyErr
+			}
+			prefixed := append([]byte{0x01}, pub...)
+			raw = map[string]interface{}{
+				"$type":   "com.germnetwork.declaration",
+				"version": "1.0.0",
+				"currentKey": map[string]string{
+					"$bytes": base64.RawStdEncoding.EncodeToString(prefixed),
+				},
+			}
+		} else {
+			raw["$type"] = "com.germnetwork.declaration"
+			if _, ok := raw["version"]; !ok {
+				raw["version"] = "1.0.0"
+			}
+		}
+
+		if targetURL == "" {
+			if existingMM, ok := raw["messageMe"].(map[string]interface{}); ok {
+				if existingURL, ok := existingMM["messageMeUrl"].(string); ok {
+					targetURL = strings.TrimSpace(existingURL)
+				}
+			}
+		}
+		if targetURL != "" {
+			raw["messageMe"] = map[string]interface{}{
+				"showButtonTo": policy,
+				"messageMeUrl": targetURL,
+			}
+		} else if policy == "none" {
+			delete(raw, "messageMe")
+		} else {
+			return fmt.Errorf("messageMeUrl is required when enabling Germ DM button")
+		}
+
+		body := map[string]interface{}{
+			"repo":       c.Auth.Did,
+			"collection": "com.germnetwork.declaration",
+			"rkey":       "self",
+			"record":     raw,
+		}
+		var out map[string]interface{}
+		return c.Do(ctx, xrpc.Procedure, "application/json", "com.atproto.repo.putRecord", nil, body, &out)
+	})
+}
+
+func (s *SocialService) UpdatePersonalDetails(birthDate string) error {
+	trimmed := strings.TrimSpace(birthDate)
+	if trimmed != "" && len(trimmed) == 10 {
+		trimmed += "T00:00:00.000Z"
+	}
+	return s.mutatePrefs(func(prefs []bsky.ActorDefs_Preferences_Elem) []bsky.ActorDefs_Preferences_Elem {
+		return replacePref(prefs,
+			func(p bsky.ActorDefs_Preferences_Elem) bool { return p.ActorDefs_PersonalDetailsPref != nil },
+			func() bsky.ActorDefs_Preferences_Elem {
+				var bd *string
+				if trimmed != "" {
+					bd = &trimmed
+				}
+				return bsky.ActorDefs_Preferences_Elem{
+					ActorDefs_PersonalDetailsPref: &bsky.ActorDefs_PersonalDetailsPref{
+						LexiconTypeID: "app.bsky.actor.defs#personalDetailsPref",
+						BirthDate:     bd,
+					},
+				}
+			},
+		)
+	})
+}
+
+func (s *SocialService) UpdateLiveEventPreferences(hideAllFeeds bool, hiddenFeedIds []string) error {
+	cleanIds := make([]string, 0, len(hiddenFeedIds))
+	for _, id := range hiddenFeedIds {
+		if t := strings.TrimSpace(id); t != "" {
+			cleanIds = append(cleanIds, t)
+		}
+	}
+	return s.mutatePrefs(func(prefs []bsky.ActorDefs_Preferences_Elem) []bsky.ActorDefs_Preferences_Elem {
+		return replacePref(prefs,
+			func(p bsky.ActorDefs_Preferences_Elem) bool { return p.ActorDefs_LiveEventPreferences != nil },
+			func() bsky.ActorDefs_Preferences_Elem {
+				return bsky.ActorDefs_Preferences_Elem{
+					ActorDefs_LiveEventPreferences: &bsky.ActorDefs_LiveEventPreferences{
+						LexiconTypeID: "app.bsky.actor.defs#liveEventPreferences",
+						HideAllFeeds:  &hideAllFeeds,
+						HiddenFeedIds: cleanIds,
+					},
+				}
+			},
+		)
+	})
+}
+
+func (s *SocialService) GetActorSuggestions(cursor string) (*ProfileListDTO, error) {
+	ctx, cancel := s.clientMgr.NewContext()
+	defer cancel()
+	out := &ProfileListDTO{Profiles: []*ProfileDTO{}}
+	err := s.clientMgr.WithClient(ctx, func(c *xrpc.Client) error {
+		res, err := bsky.ActorGetSuggestions(ctx, c, cursor, 50)
+		if err != nil {
+			return err
+		}
+		if res != nil {
+			out.Cursor = safeString(res.Cursor)
+			for _, actor := range res.Actors {
+				if dto := ParseProfileView(actor); dto != nil {
+					out.Profiles = append(out.Profiles, dto)
+				}
+			}
+		}
+		return nil
+	})
+	return out, err
+}
+
+func (s *SocialService) GetSuggestedStarterPacks(limit int64) (*StarterPackResponseDTO, error) {
+	if limit <= 0 || limit > 25 {
+		limit = 10
+	}
+	ctx, cancel := s.clientMgr.NewContext()
+	defer cancel()
+	out := &StarterPackResponseDTO{StarterPacks: []*StarterPackDTO{}}
+	err := s.clientMgr.WithClient(ctx, func(c *xrpc.Client) error {
+		res, err := bsky.UnspeccedGetSuggestedStarterPacks(ctx, c, limit)
+		if err != nil {
+			return err
+		}
+		if res != nil {
+			for _, sp := range res.StarterPacks {
+				if dto := parseStarterPackViewDetailed(sp); dto != nil {
+					out.StarterPacks = append(out.StarterPacks, dto)
+				}
+			}
+		}
+		return nil
+	})
+	return out, err
+}
+
+func (s *SocialService) GetSuggestedUsersForExplore(category string, limit int64) (*ProfileListDTO, error) {
+	if limit <= 0 || limit > 50 {
+		limit = 25
+	}
+	ctx, cancel := s.clientMgr.NewContext()
+	defer cancel()
+	out := &ProfileListDTO{Profiles: []*ProfileDTO{}}
+	err := s.clientMgr.WithClient(ctx, func(c *xrpc.Client) error {
+		res, err := bsky.UnspeccedGetSuggestedUsersForExplore(ctx, c, strings.TrimSpace(category), limit)
+		if err != nil {
+			return err
+		}
+		if res != nil {
+			for _, actor := range res.Actors {
+				if dto := ParseProfileView(actor); dto != nil {
+					out.Profiles = append(out.Profiles, dto)
+				}
+			}
+		}
+		return nil
+	})
+	return out, err
+}
+
+func (s *SocialService) GetTaggedSuggestions() ([]*TaggedSuggestionDTO, error) {
+	ctx, cancel := s.clientMgr.NewContext()
+	defer cancel()
+	out := []*TaggedSuggestionDTO{}
+	err := s.clientMgr.WithClient(ctx, func(c *xrpc.Client) error {
+		res, err := bsky.UnspeccedGetTaggedSuggestions(ctx, c)
+		if err != nil {
+			return err
+		}
+		if res != nil {
+			for _, item := range res.Suggestions {
+				if item == nil {
+					continue
+				}
+				out = append(out, &TaggedSuggestionDTO{
+					Tag:         item.Tag,
+					SubjectType: item.SubjectType,
+					Subject:     item.Subject,
+				})
+			}
+		}
+		return nil
+	})
+	return out, err
+}
+
+func (s *SocialService) DismissContactMatch(subjectDid string) error {
+	ctx, cancel := s.clientMgr.NewContext()
+	defer cancel()
+	return s.clientMgr.WithClient(ctx, func(c *xrpc.Client) error {
+		_, err := bsky.ContactDismissMatch(ctx, c, &bsky.ContactDismissMatch_Input{
+			Subject: strings.TrimSpace(subjectDid),
+		})
+		return err
+	})
+}
+
+func (s *SocialService) GetContactSyncStatus() (*ContactSyncStatusDTO, error) {
+	ctx, cancel := s.clientMgr.NewContext()
+	defer cancel()
+	out := &ContactSyncStatusDTO{}
+	err := s.clientMgr.WithClient(ctx, func(c *xrpc.Client) error {
+		res, err := bsky.ContactGetSyncStatus(ctx, c)
+		if err != nil {
+			return err
+		}
+		if res != nil && res.SyncStatus != nil {
+			out.Synced = true
+			out.SyncedAt = res.SyncStatus.SyncedAt
+			out.MatchesCount = res.SyncStatus.MatchesCount
+		}
+		return nil
+	})
+	return out, err
+}
+
+func (s *SocialService) SendContactNotification(fromDid, toDid string) error {
+	ctx, cancel := s.clientMgr.NewContext()
+	defer cancel()
+	return s.clientMgr.WithClient(ctx, func(c *xrpc.Client) error {
+		from := strings.TrimSpace(fromDid)
+		if from == "" && c.Auth != nil {
+			from = c.Auth.Did
+		}
+		_, err := bsky.ContactSendNotification(ctx, c, &bsky.ContactSendNotification_Input{
+			From: from,
+			To:   strings.TrimSpace(toDid),
+		})
+		return err
+	})
+}
+
+func (s *SocialService) GetAgeAssuranceConfig() (*AgeAssuranceConfigDTO, error) {
+	ctx, cancel := s.clientMgr.NewContext()
+	defer cancel()
+	out := &AgeAssuranceConfigDTO{Regions: []*AgeAssuranceConfigRegionDTO{}}
+	err := s.clientMgr.WithClient(ctx, func(c *xrpc.Client) error {
+		res, err := bsky.AgeassuranceGetConfig(ctx, c)
+		if err != nil {
+			return err
+		}
+		if res != nil {
+			for _, reg := range res.Regions {
+				if reg == nil {
+					continue
+				}
+				out.Regions = append(out.Regions, &AgeAssuranceConfigRegionDTO{
+					CountryCode:  reg.CountryCode,
+					RegionCode:   safeString(reg.RegionCode),
+					MinAccessAge: reg.MinAccessAge,
+					Platforms:    reg.Platforms,
+				})
+			}
+		}
+		return nil
+	})
+	return out, err
+}
+
+func (s *SocialService) VerifyAccount(subjectDid, handle, displayName string) (string, error) {
+	ctx, cancel := s.clientMgr.NewContext()
+	defer cancel()
+	var verificationURI string
+	err := s.clientMgr.WithClient(ctx, func(c *xrpc.Client) error {
+		rec := &bsky.GraphVerification{
+			LexiconTypeID: "app.bsky.graph.verification",
+			Subject:       strings.TrimSpace(subjectDid),
+			Handle:        strings.TrimSpace(handle),
+			DisplayName:   strings.TrimSpace(displayName),
+			CreatedAt:     nowISO8601(),
+		}
+		res, err := atproto.RepoCreateRecord(ctx, c, &atproto.RepoCreateRecord_Input{
+			Collection: "app.bsky.graph.verification",
+			Repo:       c.Auth.Did,
+			Record:     &util.LexiconTypeDecoder{Val: rec},
+		})
+		if err != nil {
+			return err
+		}
+		if res != nil {
+			verificationURI = res.Uri
+		}
+		return nil
+	})
+	return verificationURI, err
+}
+
+func (s *SocialService) RevokeAccountVerification(verificationUri string) error {
+	parts := strings.Split(strings.TrimSpace(verificationUri), "/")
+	if len(parts) < 3 {
+		return fmt.Errorf("invalid verification uri")
+	}
+	rkey := parts[len(parts)-1]
+	ctx, cancel := s.clientMgr.NewContext()
+	defer cancel()
+	return s.clientMgr.WithClient(ctx, func(c *xrpc.Client) error {
+		_, err := atproto.RepoDeleteRecord(ctx, c, &atproto.RepoDeleteRecord_Input{
+			Collection: "app.bsky.graph.verification",
 			Repo:       c.Auth.Did,
 			Rkey:       rkey,
 		})

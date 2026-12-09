@@ -5,7 +5,7 @@ import { announcePolite, announceAssertive, formatAuthor } from '../utils/a11y';
 import { confirmDialog, promptReportDetails } from '../utils/dialog';
 import { switchTab, reloadCurrentTab } from './tabs';
 import { i18n, translateError } from '../utils/i18n';
-import { MuteScopeDTO } from '../types/dto';
+import { MuteScopeDTO, PostView, ProfileDTO } from '../types/dto';
 import { loadFeedsTab } from './feeds';
 import { loadTimeline } from './timeline';
 import { loadProfile } from './profile';
@@ -16,7 +16,7 @@ import { loadNotifications } from './notifications';
 import { loadSavedPosts } from './saved';
 import { loadMoreSearch } from './search';
 
-function showProfilesModal(title: string, profiles: any[]) {
+function showProfilesModal(title: string, profiles: ProfileDTO[]) {
     const modal = document.getElementById('profiles-list-modal') as HTMLDialogElement;
     const titleEl = document.getElementById('profiles-list-title');
     const container = document.getElementById('profiles-list-container');
@@ -110,7 +110,7 @@ function showProfilesModal(title: string, profiles: any[]) {
     });
 }
 
-function showPostsModal(title: string, posts: any[]) {
+function showPostsModal(title: string, posts: PostView[]) {
     const modal = document.getElementById('posts-list-modal') as HTMLDialogElement;
     const titleEl = document.getElementById('posts-list-title');
     const container = document.getElementById('posts-list-container');
@@ -427,6 +427,7 @@ export function setupShortcuts() {
     }
 
     let altCodeSequence = "";
+    let lastNavRepeatAt = 0;
     
     window.addEventListener('keydown', async (e) => {
         if (!state.isAppReady) return;
@@ -439,7 +440,9 @@ export function setupShortcuts() {
         if (e.altKey && e.code.startsWith('Numpad')) {
             const digit = e.code.replace('Numpad', '');
             if (!isNaN(parseInt(digit))) {
-                altCodeSequence += digit;
+                if (!e.repeat) {
+                    altCodeSequence += digit;
+                }
                 e.preventDefault();
             }
             return;
@@ -449,13 +452,16 @@ export function setupShortcuts() {
 
         if (e.key === 'F1' && e.altKey) {
             e.preventDefault();
+            if (e.repeat) return;
             const modal = document.getElementById('help-modal') as HTMLDialogElement;
             if (modal) {
                 if (!modal.open) {
                     modal.showModal();
                     const closeBtn = document.getElementById('btn-close-help') as HTMLElement | null;
                     requestAnimationFrame(() => {
-                        closeBtn?.focus();
+                        if (closeBtn && document.activeElement !== closeBtn) {
+                            closeBtn.focus();
+                        }
                     });
                     announceAssertive(i18n.t('shortcuts.helpOpen'));
                 } else {
@@ -467,6 +473,7 @@ export function setupShortcuts() {
 
         if (e.ctrlKey && e.shiftKey && e.key.toLowerCase() === 'e') {
             e.preventDefault();
+            if (e.repeat) return;
             document.body.classList.toggle('dark-mode');
             const isDark = document.body.classList.contains('dark-mode');
             localStorage.setItem('darkMode', isDark.toString());
@@ -476,13 +483,16 @@ export function setupShortcuts() {
 
         if (e.ctrlKey && e.shiftKey && (e.key.toLowerCase() === 'p' || e.code === 'KeyP')) {
             e.preventDefault();
+            if (e.repeat) return;
             if (directProfileModal && directProfileInput) {
                 directProfileInput.value = '';
                 if (!directProfileModal.open) {
                     directProfileModal.showModal();
                 }
                 requestAnimationFrame(() => {
-                    directProfileInput.focus();
+                    if (document.activeElement !== directProfileInput) {
+                        directProfileInput.focus();
+                    }
                 });
             }
             return;
@@ -490,6 +500,7 @@ export function setupShortcuts() {
 
         if (e.ctrlKey && e.key === 'Enter' && DOM.composeModal?.open) {
             e.preventDefault();
+            if (e.repeat) return;
             const composeForm = document.getElementById('compose-form') as HTMLFormElement;
             if (composeForm) composeForm.requestSubmit();
             return;
@@ -497,18 +508,33 @@ export function setupShortcuts() {
         
         if (e.key === 'Escape' && state.activeConvoId && state.currentTab === 'chat') {
             e.preventDefault();
+            if (e.repeat) return;
             loadChat();
             return;
         }
 
         if (e.key === 'F5') {
             e.preventDefault();
+            if (e.repeat) return;
             announcePolite(i18n.t('shortcuts.reloadingTab'));
             reloadCurrentTab();
             return;
         }
 
         if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return;
+
+        if (e.repeat) {
+            const lower = e.key.toLowerCase();
+            if (e.ctrlKey || e.altKey || e.shiftKey || (lower !== 'j' && lower !== 'k')) {
+                return;
+            }
+            const now = Date.now();
+            if (now - lastNavRepeatAt < 60) {
+                e.preventDefault();
+                return;
+            }
+            lastNavRepeatAt = now;
+        }
 
         if (e.key.toLowerCase() === 'r' && e.altKey) {
             e.preventDefault();
@@ -752,7 +778,7 @@ export function setupShortcuts() {
                 announcePolite(i18n.t('shortcuts.hidingReply'));
                 window.go.services.PostBuilderService.HideReply(rootUri, uri).then(() => {
                     announceAssertive(i18n.t('shortcuts.hideReplySuccess'));
-                }).catch((err: any) => announceAssertive(i18n.t('shortcuts.errorHideReply', { msg: String(err) })));
+                }).catch((err: unknown) => announceAssertive(i18n.t('shortcuts.errorHideReply', { msg: String(err) })));
             } else {
                 announceAssertive(i18n.t('shortcuts.noReplyFocused'));
             }
@@ -957,7 +983,7 @@ export function setupShortcuts() {
             if (state.focusedPostIndex < state.currentPosts.length - 1) {
                 state.focusedPostIndex++;
                 state.currentPosts[state.focusedPostIndex].focus();
-            } else if (state.focusedPostIndex === state.currentPosts.length - 1 && !(document.getElementById('posts-list-modal') as HTMLDialogElement)?.open) {
+            } else if (!e.repeat && state.focusedPostIndex === state.currentPosts.length - 1 && !(document.getElementById('posts-list-modal') as HTMLDialogElement)?.open) {
                 if (state.currentTab === 'timeline') {
                 announcePolite(i18n.t('shortcuts.loadingMore'));
                 loadTimeline(true);
@@ -1192,7 +1218,7 @@ export function setupShortcuts() {
                             announcePolite(i18n.t('shortcuts.mutingUser', { handle }));
                             window.go.services.ModerationService.MuteActor(did!).then(() => {
                                 announceAssertive(i18n.t('shortcuts.muteSuccess', { handle }));
-                            }).catch((err: any) => announceAssertive(i18n.t('shortcuts.errorMuteUser', { msg: String(err) })));
+                            }).catch((err: unknown) => announceAssertive(i18n.t('shortcuts.errorMuteUser', { msg: String(err) })));
                         }
                     });
                 } else {
@@ -1216,7 +1242,7 @@ export function setupShortcuts() {
                             announcePolite(i18n.t('shortcuts.blockingUser', { handle: author }));
                             window.go.services.ModerationService.BlockActor(did!).then(() => {
                                 announceAssertive(i18n.t('shortcuts.blockSuccess', { handle: author }));
-                            }).catch((_err: any) => announceAssertive(i18n.t('shortcuts.errorBlockUser')));
+                            }).catch(() => announceAssertive(i18n.t('shortcuts.errorBlockUser')));
                         }
                     });
                 } else {
@@ -1273,7 +1299,7 @@ export function setupShortcuts() {
                                     if (state.focusedPostIndex >= 0 && state.currentPosts[state.focusedPostIndex]) {
                                         state.currentPosts[state.focusedPostIndex].focus();
                                     }
-                                } catch (err: any) {
+                                } catch (err: unknown) {
                                     announceAssertive(i18n.t('shortcuts.errorDeletePost', { msg: String(err) }));
                                 }
                             }
