@@ -165,6 +165,7 @@ jobs:
         shell: bash
         run: |
           TAG="${GITHUB_REF_NAME}"
+          git fetch --force origin "refs/tags/${TAG}:refs/tags/${TAG}"
           BODY=$(git for-each-ref --format='%(contents:body)' "refs/tags/${TAG}")
           if [ -z "${BODY}" ]; then
             BODY=$(git for-each-ref --format='%(contents)' "refs/tags/${TAG}")
