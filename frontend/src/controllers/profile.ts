@@ -155,12 +155,12 @@ export async function loadProfile(loadMore = false, keepFocus = false, silent = 
               const notifyBtnClass = isSubscribedToActivity ? 'active' : '';
               const notifyBtnText = isSubscribedToActivity
                 ? i18n.t('profile.notifyActivityActiveBtn', { name: authorTitle })
-                : `🔔 ${i18n.t('profile.notifyActivityBtn', { name: authorTitle })}`;
+                : i18n.t('profile.notifyActivityBtn', { name: authorTitle });
               const notifyBtnAria = i18n.t('profile.notifyActivityAria', { name: authorTitle });
               const notifyBtn = `<button id="btn-notify-activity" class="${notifyBtnClass}" aria-haspopup="dialog" aria-expanded="false" aria-label="${esc(notifyBtnAria)}">${esc(notifyBtnText)}</button>`;
 
               const germBtn = res.germMessageMeUrl
-                ? `<a href="${escUrl(res.germMessageMeUrl)}" class="app-link link-external" data-external-url="${escUrl(res.germMessageMeUrl)}" style="display:inline-flex; align-items:center; padding:6px 12px; border:1px solid #3b82f6; border-radius:4px; text-decoration:none;">🔒 ${esc(i18n.t('sec2.germMessageBtn'))}</a>`
+                ? `<a href="${escUrl(res.germMessageMeUrl)}" class="app-link link-external" data-external-url="${escUrl(res.germMessageMeUrl)}" style="display:inline-flex; align-items:center; padding:6px 12px; border:1px solid #3b82f6; border-radius:4px; text-decoration:none;">${esc(i18n.t('sec2.germMessageBtn'))}</a>`
                 : '';
 
               actionsHtml = `
@@ -201,7 +201,7 @@ export async function loadProfile(loadMore = false, keepFocus = false, silent = 
               : '';
             if (res.trustedVerifier) {
               const titleText = verifiersLabel ? `${i18n.t('sec2.trustedVerifierBadge')} (${verifiersLabel})` : i18n.t('sec2.trustedVerifierBadge');
-              verificationBadgeHtml = ` <span title="${esc(titleText)}" aria-label="${esc(titleText)}">🛡️✓</span>`;
+              verificationBadgeHtml = ` <span class="trusted-verifier-badge" title="${esc(titleText)}" aria-label="${esc(titleText)}" style="font-size: 0.8em; padding: 2px 8px; border-radius: 6px; background: rgba(59,130,246,0.2); color: #60a5fa;">${esc(i18n.t('sec2.trustedVerifierBadgeAria'))}</span>`;
             } else if (res.verified) {
               const titleText = verifiersLabel ? `${i18n.t('sec2.verifiedBadge')} (${verifiersLabel})` : i18n.t('sec2.verifiedBadge');
               verificationBadgeHtml = ` <span title="${esc(titleText)}" aria-label="${esc(titleText)}">✓</span>`;
@@ -262,7 +262,7 @@ export async function loadProfile(loadMore = false, keepFocus = false, silent = 
                 const fullUrl = /^https?:\/\//i.test(rawUrl) ? rawUrl : `https://${rawUrl}`;
                 const safeUrl = escUrl(fullUrl);
                 const label = esc(l.title || rawUrl);
-                return `<a href="${safeUrl}" class="app-link link-external profile-ext-link" data-external-url="${safeUrl}" style="display:inline-flex; align-items:center; gap:4px; margin-right:12px; color:var(--primary-color, #38bdf8); text-decoration:underline;">🔗 ${label}</a>`;
+                return `<a href="${safeUrl}" class="app-link link-external profile-ext-link" data-external-url="${safeUrl}" style="display:inline-flex; align-items:center; gap:4px; margin-right:12px; color:var(--primary-color, #38bdf8); text-decoration:underline;">${label}</a>`;
               })
               .join(" ");
             if (items) {

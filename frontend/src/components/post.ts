@@ -4,9 +4,11 @@ import { formatPostDate } from '../utils/format';
 import { announcePolite, announceAssertive, getPostAccessibleLabel, formatAuthor, isWindowActive } from '../utils/a11y';
 import { confirmDialog, promptDialog, promptReportDetails } from '../utils/dialog';
 import { state } from '../config/state';
-import type { PostView, ImageDTO } from '../types/dto';
+import type { EditPostResultDTO, PostView, ImageDTO } from '../types/dto';
 // TODO: extract openComposeModal to controllers/compose
 import { openComposeModal } from '../controllers/compose';
+import { openEditHistoryModal, tryEditFocusedPost } from '../controllers/edit_post';
+import { getEditTimeRemaining, isEditUnconfirmed } from '../utils/edit_post_helpers';
 import { i18n } from '../utils/i18n';
 
 /** Notification reasons that carry no post, so reply/like counts are meaningless. */
@@ -72,14 +74,19 @@ let visibilityObserver: IntersectionObserver | null = null;
  */
 const registeredVideos = new Set<HTMLVideoElement>();
 const visibleVideos = new Set<HTMLVideoElement>();
+const playBoundVideos = new WeakSet<HTMLVideoElement>();
 
 /** Reclaims registered videos whose element has left the document. */
 let sweepTimer: number | null = null;
 let resumeMediaTimer: number | null = null;
+let suspendPauseTimer: number | null = null;
+let suspendReleaseTimer: number | null = null;
 let mediaLifecycleBound = false;
 
 const SWEEP_INTERVAL_MS = 30_000;
-const FOCUS_RESUME_DELAY_MS = 200;
+const FOCUS_RESUME_DELAY_MS = 250;
+const BLUR_PAUSE_DELAY_MS = 120;
+const BACKGROUND_RELEASE_DELAY_MS = 2_500;
 
 function stopSweep(): void {
   if (sweepTimer !== null) {
@@ -88,16 +95,33 @@ function stopSweep(): void {
   }
 }
 
-function suspendAllMedia(): void {
-  if (resumeMediaTimer !== null) {
-    clearTimeout(resumeMediaTimer);
-    resumeMediaTimer = null;
+function clearMediaSession(): void {
+  if (typeof navigator === 'undefined' || !('mediaSession' in navigator) || !navigator.mediaSession) {
+    return;
   }
-  for (const video of [...registeredVideos]) {
-    if (!video.isConnected) {
-      forgetVideo(video);
-    } else {
-      releasePlayer(video);
+  try {
+    navigator.mediaSession.playbackState = 'none';
+    navigator.mediaSession.metadata = null;
+  } catch {
+    // Ignore unsupported platform implementations.
+  }
+}
+
+function cancelPendingMediaSuspend(): void {
+  if (suspendPauseTimer !== null) {
+    clearTimeout(suspendPauseTimer);
+    suspendPauseTimer = null;
+  }
+  if (suspendReleaseTimer !== null) {
+    clearTimeout(suspendReleaseTimer);
+    suspendReleaseTimer = null;
+  }
+}
+
+function pauseActiveMedia(): void {
+  for (const hls of activePlayers.values()) {
+    if (hls.loadingEnabled) {
+      try { hls.stopLoad(); } catch { /* already stopped */ }
     }
   }
   document.querySelectorAll<HTMLVideoElement>('video').forEach(v => {
@@ -105,9 +129,43 @@ function suspendAllMedia(): void {
       try { v.pause(); } catch { /* already gone */ }
     }
   });
+  clearMediaSession();
+}
+
+function releaseAllBackgroundMedia(): void {
+  for (const video of [...registeredVideos]) {
+    if (!video.isConnected) {
+      forgetVideo(video);
+    } else {
+      releasePlayer(video);
+    }
+  }
+  clearMediaSession();
+}
+
+function scheduleSuspendAllMedia(): void {
+  if (resumeMediaTimer !== null) {
+    clearTimeout(resumeMediaTimer);
+    resumeMediaTimer = null;
+  }
+  if (suspendPauseTimer === null) {
+    suspendPauseTimer = window.setTimeout(() => {
+      suspendPauseTimer = null;
+      if (isWindowActive()) return;
+      pauseActiveMedia();
+    }, BLUR_PAUSE_DELAY_MS);
+  }
+  if (suspendReleaseTimer === null) {
+    suspendReleaseTimer = window.setTimeout(() => {
+      suspendReleaseTimer = null;
+      if (isWindowActive()) return;
+      releaseAllBackgroundMedia();
+    }, BACKGROUND_RELEASE_DELAY_MS);
+  }
 }
 
 function scheduleResumeVisibleMedia(): void {
+  cancelPendingMediaSuspend();
   if (resumeMediaTimer !== null) {
     clearTimeout(resumeMediaTimer);
   }
@@ -127,11 +185,11 @@ function scheduleResumeVisibleMedia(): void {
 function ensureMediaLifecycleBound(): void {
   if (mediaLifecycleBound) return;
   mediaLifecycleBound = true;
-  window.addEventListener('blur', suspendAllMedia);
+  window.addEventListener('blur', scheduleSuspendAllMedia);
   window.addEventListener('focus', scheduleResumeVisibleMedia);
   document.addEventListener('visibilitychange', () => {
     if (document.hidden) {
-      suspendAllMedia();
+      scheduleSuspendAllMedia();
     } else {
       scheduleResumeVisibleMedia();
     }
@@ -197,24 +255,46 @@ function releasePlayer(video: HTMLVideoElement): void {
   }
 }
 
-/** Builds the player for `video` and starts loading, if it has none yet. */
-function engagePlayer(video: HTMLVideoElement): void {
-  if (!isWindowActive()) return;
-  if (activePlayers.has(video) || pendingVideos.has(video)) return;
+function bindOnDemandHlsStart(video: HTMLVideoElement): void {
+  if (playBoundVideos.has(video)) return;
+  playBoundVideos.add(video);
+  video.addEventListener('play', () => {
+    const hls = activePlayers.get(video);
+    if (hls && !hls.loadingEnabled) {
+      try { hls.startLoad(); } catch { /* already disposed */ }
+    }
+  });
+}
 
-  const shouldAutoplay = video.dataset.autoplay === 'true';
+/** Builds the player for `video` and starts loading, if it has none yet. */
+function engagePlayer(video: HTMLVideoElement, forcePlay = false): void {
+  if (!forcePlay && !isWindowActive()) return;
+
+  const shouldPlay = forcePlay || video.dataset.autoplay === 'true';
+  const existingHls = activePlayers.get(video);
+  if (existingHls) {
+    if (shouldPlay) {
+      if (!existingHls.loadingEnabled) {
+        try { existingHls.startLoad(); } catch { /* already disposed */ }
+      }
+      void video.play().catch(() => {});
+    }
+    return;
+  }
+  if (pendingVideos.has(video)) return;
 
   // A plain source needs no player, only to be connected when it comes up.
   const plain = video.dataset.src;
   if (plain) {
     if (!video.getAttribute('src')) video.src = plain;
-    if (shouldAutoplay) void video.play().catch(() => {});
+    if (shouldPlay) void video.play().catch(() => {});
     return;
   }
 
   const playlist = video.dataset.playlist;
   if (!playlist) return;
 
+  bindOnDemandHlsStart(video);
   pendingVideos.add(video);
   void loadHlsClass().then(HlsClass => {
     if (!pendingVideos.has(video) || !video.isConnected || activePlayers.has(video)) {
@@ -222,26 +302,34 @@ function engagePlayer(video: HTMLVideoElement): void {
       return;
     }
     pendingVideos.delete(video);
+    if (!forcePlay && !isWindowActive()) return;
 
     if (!HlsClass.isSupported()) {
       if (video.canPlayType('application/vnd.apple.mpegurl')) {
         if (!video.src) video.src = playlist;
-        if (shouldAutoplay) void video.play().catch(() => {});
+        if (shouldPlay) void video.play().catch(() => {});
       }
       return;
     }
 
-    const hls = new HlsClass(HLS_LIMITS);
+    const hls = new HlsClass({ ...HLS_LIMITS, autoStartLoad: shouldPlay });
     hls.loadSource(playlist);
     hls.attachMedia(video);
     activePlayers.set(video, hls);
 
-    if (shouldAutoplay) {
-      hls.on(HlsClass.Events.MANIFEST_PARSED, () => void video.play().catch(() => {}));
+    if (shouldPlay) {
+      hls.on(HlsClass.Events.MANIFEST_PARSED, () => {
+        if (!forcePlay && !isWindowActive()) return;
+        void video.play().catch(() => {});
+      });
     }
   }).catch(() => {
     pendingVideos.delete(video);
   });
+}
+
+export function playPostVideo(video: HTMLVideoElement): void {
+  engagePlayer(video, true);
 }
 
 function onVisibilityChange(entries: IntersectionObserverEntry[]): void {
@@ -356,6 +444,7 @@ export function createPostArticle(
   article.dataset.cid = post.cid;
   article.dataset.index = index.toString();
   article.dataset.createdAt = post.createdAt || post.indexedAt || "";
+  if (post.editedAt) article.dataset.editedAt = post.editedAt;
   if (post.rootUri) article.dataset.rootUri = post.rootUri;
   if (post.replyToUri) article.dataset.replyToUri = post.replyToUri;
   if (post.feedContext) article.dataset.feedContext = post.feedContext;
@@ -536,7 +625,7 @@ export function createPostArticle(
         const posterAttr = post.quotePost.video.thumbnail ? `poster="${escUrl(post.quotePost.video.thumbnail)}"` : '';
         quoteMediaHtml += `
           <div class="video-context quoted-video-context" style="margin-top: 10px;">
-            <video class="post-video quoted-post-video" ${isGif ? 'loop muted playsinline' : 'controls'} preload="none" ${posterAttr}>
+            <video class="post-video quoted-post-video" disablePictureInPicture disableRemotePlayback ${isGif ? 'aria-hidden="true" tabindex="-1" loop muted playsinline' : 'controls'} preload="none" ${posterAttr}>
                 ${i18n.t('post.videoNoSupport')}
             </video>
             <div class="post-video-alts" style="margin-top: 4px;"><small><strong>${isGif ? 'GIF:' : 'Video:'}</strong> ${esc(altText)}</small></div>
@@ -545,7 +634,7 @@ export function createPostArticle(
       }
       if (post.quotePost.external) {
         const qExtSource = post.quotePost.external.sourceTitle
-          ? `<small style="display:block; margin-top:2px; color:#888;">📄 ${esc(post.quotePost.external.sourceTitle)}</small>`
+          ? `<small style="display:block; margin-top:2px; color:#888;">${esc(post.quotePost.external.sourceTitle)}</small>`
           : "";
         quoteMediaHtml += `<div class="external-card" style="border:1px solid #ddd;padding:6px;margin-top:6px;border-radius:4px;font-size:0.85em;">
           ${post.quotePost.external.thumb ? `<img src="${escUrl(post.quotePost.external.thumb)}" alt="${esc(i18n.t('post.linkThumbAlt'))}" style="max-height: 120px; max-width: 100%; object-fit: cover; display: block; margin-bottom: 6px; border-radius: 4px;" />` : ''}
@@ -561,13 +650,16 @@ export function createPostArticle(
       const qBotBadge = post.quotePost.authorIsBot
         ? ` <span class="bot-badge" title="${esc(i18n.t('sec2.botBadgeAria'))}" aria-label="${esc(i18n.t('sec2.botBadgeAria'))}" style="font-size:0.85em; padding:1px 5px; border-radius:4px; background:rgba(100,116,139,0.2);">${esc(i18n.t('sec2.botBadge'))}</span>`
         : '';
+      const qEditedBadge = post.quotePost.editedAt
+        ? ` <span class="edited-badge-inline">(${esc(i18n.t('editPost.editedBadge'))})</span>`
+        : '';
 
       quoteContext = `
         <div class="quote-context" style="border: 1px solid #ccc; padding: 10px; margin-top: 10px; border-radius: 5px;">
           <header>
             ${detachBtn}
             <strong>${renderProfileLink(post.quotePost.authorHandle, post.quotePost.authorName || post.quotePost.authorHandle)}</strong>${qBotBadge}
-            <span>${renderProfileLink(post.quotePost.authorHandle)}</span>
+            <span>${renderProfileLink(post.quotePost.authorHandle)}</span>${qEditedBadge}
           </header>
           <div class="post-content">
             <p>${post.quotePost.text ? linkify(post.quotePost.text) : i18n.t(post.quotePost.hasMedia ? 'post.mediaAttached' : 'post.contentNotAvailable')}</p>
@@ -610,7 +702,7 @@ export function createPostArticle(
     article.dataset.externalDescription = post.external.description || "";
     
     const extSourceHtml = post.external.sourceTitle
-      ? `<small style="display:block; margin-top:4px; color: var(--text-muted, #888);">📄 ${esc(post.external.sourceTitle)}</small>`
+      ? `<small style="display:block; margin-top:4px; color: var(--text-muted, #888);">${esc(post.external.sourceTitle)}</small>`
       : '';
     externalContext = `
       <div class="external-card" style="border: 1px solid #ddd; padding: 8px; margin-top: 8px; border-radius: 4px;">
@@ -637,7 +729,7 @@ export function createPostArticle(
     
     videoContext = `
       <div class="video-context" style="margin-top: 10px;">
-        <video class="post-video" crossorigin="anonymous" ${isGif ? 'loop muted playsinline' : 'controls playsinline'} preload="none" ${posterAttr}>
+        <video class="post-video" crossorigin="anonymous" disablePictureInPicture disableRemotePlayback ${isGif ? 'aria-hidden="true" tabindex="-1" loop muted playsinline' : 'controls playsinline'} preload="none" ${posterAttr}>
             ${captionsTracksHtml}
             ${i18n.t('post.videoNoSupport')}
         </video>
@@ -663,7 +755,7 @@ export function createPostArticle(
       ? `<div class="metric-item metric-bookmarks">${esc(i18n.t('sec2.bookmarkCountLabel', { count: post.bookmarkCount.toString() }))}</div>`
       : '';
     const knownLikersHtml = (post.knownLikers && post.knownLikers.length > 0)
-      ? `<div class="known-likers-info" style="font-size:0.85em; color:var(--text-muted, #888); margin-top:4px;">❤️ ${esc(i18n.t('sec2.knownLikersInfo', { names: post.knownLikers.join(', ') }))}</div>`
+      ? `<div class="known-likers-info" style="font-size:0.85em; color:var(--text-muted, #888); margin-top:4px;">${esc(i18n.t('sec2.knownLikersInfo', { names: post.knownLikers.join(', ') }))}</div>`
       : '';
     footerHtml = `
     <div class="post-metrics" aria-label="${i18n.t('post.metricsAria')}">
@@ -686,6 +778,10 @@ export function createPostArticle(
     const threadRootUri = post.rootUri || post.replyToUri || '';
     const isOwnThread = Boolean(state.loggedInDid && threadRootUri.startsWith(`at://${state.loggedInDid}/`));
     const isCustomFeed = !isNotification && state.currentTab === 'timeline' && state.currentFeedUri !== "";
+    const canShowEditBtn = isOwner &&
+      !post.editedAt &&
+      !isEditUnconfirmed(post.uri) &&
+      getEditTimeRemaining(post.createdAt || post.indexedAt) > 0;
     footerHtml += `
     <footer aria-label="${i18n.t('post.actionsAria')}">
       <button class="btn-reply" ${post.replyDisabled ? 'disabled' : ''} aria-label="${esc(i18n.t('post.replyAria', { handle: post.authorHandle }))}">${i18n.t('post.actionReply')}</button>
@@ -699,6 +795,7 @@ export function createPostArticle(
       <button class="btn-report-post" aria-label="${i18n.t('post.reportPostAria')}">${i18n.t('post.actionReport')}</button>
       ${isCustomFeed ? `<button class="btn-feed-more" aria-label="${esc(i18n.t('sec2.showMoreLikeThisBtn'))}">${esc(i18n.t('sec2.showMoreLikeThisBtn'))}</button><button class="btn-feed-less" aria-label="${esc(i18n.t('sec2.showLessLikeThisBtn'))}">${esc(i18n.t('sec2.showLessLikeThisBtn'))}</button>` : ''}
       ${post.isReply && isOwnThread ? `<button class="btn-hide-reply" aria-label="${i18n.t('post.hideReplyAria')}">${i18n.t('post.actionHide')}</button><button class="btn-unhide-reply" aria-label="${esc(i18n.t('sec2.unhideReplyBtn'))}">${esc(i18n.t('sec2.unhideReplyBtn'))}</button>` : ''}
+      ${canShowEditBtn ? `<button type="button" class="btn-edit-post" aria-label="${esc(i18n.t('editPost.editPostAria'))}">${esc(i18n.t('editPost.actionEdit'))}</button>` : ''}
       ${isOwner ? `<button class="btn-toggle-quotes" aria-label="${esc(toggleQuotesLabel)}">${esc(toggleQuotesLabel)}</button>` : ''}
       ${isOwner ? `<button class="btn-edit-reply-gate" aria-label="${esc(i18n.t('sec2.editReplyGateBtn'))}">${esc(i18n.t('sec2.editReplyGateBtn'))}</button>` : ''}
       ${isOwner ? `<button class="btn-pin-post" aria-label="${pinBtnAria}">${pinBtnLabel}</button>` : ''}
@@ -746,12 +843,15 @@ export function createPostArticle(
   const opThreadBadgeHtml = article.dataset.opThreadProgress
     ? ` <span class="op-thread-badge" style="font-size: 0.8em; padding: 1px 6px; border-radius: 4px; background: rgba(59,130,246,0.15); color: #60a5fa;">${esc(article.dataset.opThreadProgress)}</span>`
     : '';
+  const editedBadgeHtml = post.editedAt
+    ? ` <button type="button" class="btn-edit-history" aria-label="${esc(i18n.t('editPost.editedAria'))}">${esc(i18n.t('editPost.editedBadge'))}</button>`
+    : '';
 
   const postLabels = (post.labels || []).filter(l => l && !l.startsWith('!') && l.toLowerCase() !== 'bot');
   const hasContentLabels = !forceWarning && !isNotification && postLabels.length > 0;
   const labelBannerHtml = hasContentLabels
     ? `<div class="post-label-warning" style="padding: 8px 12px; margin-bottom: 8px; background: rgba(245, 158, 11, 0.15); border: 1px solid #f59e0b; border-radius: 6px; display: flex; justify-content: space-between; align-items: center; gap: 8px;">
-         <span>⚠️ <strong>${esc(i18n.t('sec2.contentWarningTitle', { labels: postLabels.join(', ') }))}</strong></span>
+         <span><strong>${esc(i18n.t('sec2.contentWarningTitle', { labels: postLabels.join(', ') }))}</strong></span>
          <button type="button" class="btn-reveal-labeled-post" style="padding: 3px 10px;">${esc(i18n.t('sec2.showLabeledPostBtn'))}</button>
        </div>`
     : '';
@@ -763,7 +863,7 @@ export function createPostArticle(
     <header>
       <strong>${renderProfileLink(post.authorHandle, authorDisplay)}</strong>${verifiedBadgeHtml}${botBadgeHtml}
       ${showHandleSpan ? `<span>${renderProfileLink(post.authorHandle)}</span>` : ''}
-      <small>${esc(formattedTime)}</small>${opThreadBadgeHtml}
+      <small>${esc(formattedTime)}</small>${editedBadgeHtml}${opThreadBadgeHtml}
     </header>
     ${labelBannerHtml}
     <div class="post-content" ${hasContentLabels ? 'style="display:none;"' : ''}>
@@ -816,6 +916,90 @@ export function createPostArticle(
 
 const articlePostMap = new WeakMap<HTMLElement, PostView>();
 let postDelegationBound = false;
+
+export function applyEditedPostToDom(result: EditPostResultDTO): void {
+  if (!result?.uri) return;
+  document.querySelectorAll<HTMLElement>('article.post-item').forEach(article => {
+    if (article.dataset.uri !== result.uri) return;
+
+    article.dataset.cid = result.cid;
+    article.dataset.text = result.text || '';
+    article.dataset.editedAt = result.editedAt;
+
+    const post = articlePostMap.get(article);
+    if (post) {
+      post.cid = result.cid;
+      post.text = result.text;
+      post.editedAt = result.editedAt;
+      if (result.langs) post.langs = [...result.langs];
+      if (result.labels) post.labels = [...result.labels];
+      if (result.imageAlts) {
+        post.imageAlts = [...result.imageAlts];
+        if (post.images) {
+          post.images.forEach((img, idx) => {
+            if (result.imageAlts && idx < result.imageAlts.length) {
+              img.alt = result.imageAlts[idx];
+            }
+          });
+        }
+      }
+    }
+
+    const contentRoot = article.querySelector(':scope > .post-content, :scope > .muted-content > .post-content') as HTMLElement | null;
+    if (contentRoot) {
+      const textParagraph = contentRoot.querySelector(':scope > p');
+      if (textParagraph) {
+        if (result.text) {
+          textParagraph.innerHTML = linkify(result.text);
+        } else if (post?.hasMedia) {
+          textParagraph.textContent = i18n.t('post.attachedMediaFallback');
+        } else if (post?.quotePost) {
+          textParagraph.textContent = i18n.t('post.quotedPostFallback');
+        } else {
+          textParagraph.textContent = i18n.t('post.contentUnavailableFallback');
+        }
+      }
+
+      if (result.imageAlts && result.imageAlts.length > 0) {
+        article.dataset.alts = result.imageAlts.join(' | ');
+        const mainGrid = contentRoot.querySelector(':scope > .post-images-grid');
+        if (mainGrid) {
+          const imgItems = mainGrid.querySelectorAll('.post-image-item');
+          imgItems.forEach((item, idx) => {
+            if (idx >= result.imageAlts!.length) return;
+            const altVal = result.imageAlts![idx] || i18n.t('post.attachedImageAlt');
+            const imgEl = item.querySelector('img');
+            if (imgEl) imgEl.alt = altVal;
+            const linkEl = item.querySelector('a.post-image-link');
+            if (linkEl) linkEl.setAttribute('aria-label', i18n.t('post.openFullImage', { alt: altVal }));
+          });
+        }
+        const altsEl = contentRoot.querySelector(':scope > .post-alts');
+        if (altsEl) {
+          altsEl.innerHTML = `<small><strong>${i18n.t('post.imagesTitle')}</strong> ${esc(formatAltList(result.imageAlts))}</small>`;
+        }
+      }
+    }
+
+    const headerEl = article.querySelector(':scope > header, :scope > .muted-content > header');
+    if (headerEl && !headerEl.querySelector('.btn-edit-history')) {
+      const histBtn = document.createElement('button');
+      histBtn.type = 'button';
+      histBtn.className = 'btn-edit-history';
+      histBtn.setAttribute('aria-label', i18n.t('editPost.editedAria'));
+      histBtn.textContent = i18n.t('editPost.editedBadge');
+      const timeEl = headerEl.querySelector('small');
+      if (timeEl && timeEl.parentNode === headerEl) {
+        timeEl.insertAdjacentElement('afterend', histBtn);
+      } else {
+        headerEl.appendChild(histBtn);
+      }
+    }
+
+    article.querySelector('.btn-edit-post')?.remove();
+    article.setAttribute('aria-label', getPostAccessibleLabel(article));
+  });
+}
 
 function ensurePostDelegation(): void {
   if (postDelegationBound) return;
@@ -972,6 +1156,21 @@ function ensurePostDelegation(): void {
           announceAssertive(i18n.t('post.error', { error: String(err) }));
         }
       })();
+      return;
+    }
+
+    if (btn.classList.contains('btn-edit-post')) {
+      e.stopPropagation();
+      void tryEditFocusedPost(article);
+      return;
+    }
+
+    if (btn.classList.contains('btn-edit-history')) {
+      e.stopPropagation();
+      const uri = article.dataset.uri;
+      if (uri) {
+        void openEditHistoryModal(uri, btn);
+      }
       return;
     }
 

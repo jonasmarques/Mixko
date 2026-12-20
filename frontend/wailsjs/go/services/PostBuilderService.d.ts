@@ -22,9 +22,13 @@ export function DeleteRepost(arg1:string):Promise<void>;
 
 export function DetachQuote(arg1:string,arg2:string):Promise<void>;
 
+export function EditPost(arg1:services.EditPostInputDTO):Promise<services.EditPostResultDTO>;
+
 export function FetchLinkCard(arg1:string):Promise<services.ExternalEmbedDTO>;
 
 export function GetDrafts(arg1:string):Promise<services.DraftListDTO>;
+
+export function GetEditablePost(arg1:string):Promise<services.EditablePostDTO>;
 
 export function GetVideoUploadLimits():Promise<services.VideoUploadLimitsDTO>;
 

@@ -42,12 +42,20 @@ export function DetachQuote(arg1, arg2) {
   return window['go']['services']['PostBuilderService']['DetachQuote'](arg1, arg2);
 }
 
+export function EditPost(arg1) {
+  return window['go']['services']['PostBuilderService']['EditPost'](arg1);
+}
+
 export function FetchLinkCard(arg1) {
   return window['go']['services']['PostBuilderService']['FetchLinkCard'](arg1);
 }
 
 export function GetDrafts(arg1) {
   return window['go']['services']['PostBuilderService']['GetDrafts'](arg1);
+}
+
+export function GetEditablePost(arg1) {
+  return window['go']['services']['PostBuilderService']['GetEditablePost'](arg1);
 }
 
 export function GetVideoUploadLimits() {

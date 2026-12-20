@@ -46,7 +46,6 @@
 | `K` | Move focus to the previous post/item (up) |
 | `.` (Period) | Return focus to the first post at the top of the list |
 | `P` | Open profile of the author of the focused post (or open selector for mentioned profiles) |
-| `Shift` + `E` | Collapse expanded posts and reload current list |
 | `A` | Open external link or the first link found in the focused post's text in browser |
 
 ---
@@ -56,6 +55,7 @@
 | Shortcut | Action |
 | :--- | :--- |
 | `N` | Create new post (open post composer modal) |
+| `Shift` + `E` | Edit focused post (only for your own posts, within 5 minutes) |
 | `X` | Delete focused post (only for your own posts) |
 | `L` | Like or unlike the focused post |
 | `T` | Repost or undo Repost for the focused post |

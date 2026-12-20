@@ -46,6 +46,8 @@ export function switchTab(tabId: keyof typeof DOM.panels) {
   if (profilesModal && profilesModal.open) profilesModal.close();
   const muteOptionsModal = document.getElementById('mute-options-modal') as HTMLDialogElement;
   if (muteOptionsModal && muteOptionsModal.open) muteOptionsModal.close();
+  const editHistoryModal = document.getElementById('edit-history-modal') as HTMLDialogElement | null;
+  if (editHistoryModal && editHistoryModal.open) editHistoryModal.close();
 
   if (state.currentTab === tabId && tabId === 'timeline') {
       state.currentFeedUri = "";

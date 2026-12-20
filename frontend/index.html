@@ -186,6 +186,63 @@
         </form>
       </dialog>
 
+      <!-- Edit Post Modal -->
+      <dialog id="edit-post-modal" role="dialog" aria-modal="true" aria-labelledby="edit-post-title" aria-describedby="edit-post-timer">
+        <div class="edit-post-header-row">
+          <h2 id="edit-post-title" data-i18n="editPost.title">Editar Publicação</h2>
+          <div id="edit-post-timer" class="edit-post-timer" aria-live="off"></div>
+        </div>
+        <div id="edit-post-expired-banner" class="edit-post-expired-banner hidden" role="alert"></div>
+        <form id="edit-post-form" method="dialog">
+          <label for="edit-post-text" data-i18n="editPost.textLabel">Texto da publicação:</label>
+          <textarea id="edit-post-text" autofocus rows="4" placeholder="Edite o texto da publicação..." data-i18n="editPost.placeholder"></textarea>
+          <div id="edit-post-char-counter" style="font-size: 0.85em; color: var(--text-muted, #555); margin-bottom: 10px;" data-i18n="compose.charsRemainingInitial">300 caracteres restantes</div>
+
+          <p id="edit-post-media-note" class="edit-post-hint hidden"></p>
+
+          <fieldset id="edit-post-images-section" class="hidden">
+            <legend data-i18n="editPost.imagesLegend">Descrições das imagens (Texto alternativo)</legend>
+            <div id="edit-post-images-container"></div>
+          </fieldset>
+
+          <fieldset id="edit-post-self-labels-fieldset" class="hidden">
+            <legend data-i18n="sec2.postSelfLabelsLegend">Aviso de Conteúdo da Publicação (Self Labels)</legend>
+            <p id="edit-post-self-labels-locked-note" class="edit-post-hint hidden"></p>
+            <div style="display: flex; gap: 12px; flex-wrap: wrap;">
+              <label><input type="checkbox" class="edit-post-self-label" value="sexual" /> <span data-i18n="modals.labelSexual">Conteúdo sexualmente sugestivo</span></label>
+              <label><input type="checkbox" class="edit-post-self-label" value="nudity" /> <span data-i18n="modals.labelNudity">Nudez artística ou não sexual</span></label>
+              <label><input type="checkbox" class="edit-post-self-label" value="porn" /> <span data-i18n="modals.labelPorn">Pornografia / Conteúdo adulto explícito</span></label>
+              <label><input type="checkbox" class="edit-post-self-label" value="graphic-media" /> <span data-i18n="modals.labelGraphic">Violência ou mídia gráfica forte</span></label>
+            </div>
+          </fieldset>
+
+          <div style="margin-top: 12px; margin-bottom: 12px;">
+            <label for="edit-post-language" data-i18n="compose.langLabel">Idioma da publicação:</label>
+            <select id="edit-post-language" aria-label="Idioma da publicação" data-i18n-aria="compose.langLabel" tabindex="0">
+              <option value="" data-i18n="compose.langNone">Não especificar</option>
+              <option value="pt" data-i18n="languages.pt">Português</option>
+              <option value="en" data-i18n="languages.en">Inglês</option>
+              <option value="es" data-i18n="languages.es">Espanhol</option>
+            </select>
+          </div>
+
+          <div class="actions" style="display: flex; gap: 8px; flex-wrap: wrap;">
+            <button type="button" id="btn-cancel-edit-post" data-i18n="app.cancel">Cancelar (Esc)</button>
+            <button type="submit" id="btn-submit-edit-post" data-i18n="editPost.submitBtn">Salvar edição (Ctrl+Enter)</button>
+          </div>
+        </form>
+      </dialog>
+
+      <!-- Edit History Modal -->
+      <dialog id="edit-history-modal" role="dialog" aria-modal="true" aria-labelledby="edit-history-title" aria-describedby="edit-history-desc">
+        <h2 id="edit-history-title" data-i18n="editPost.historyTitle">Histórico de edições</h2>
+        <span id="edit-history-desc" class="sr-only"></span>
+        <div id="edit-history-container" role="list" aria-label="Histórico de edições" data-i18n-aria="editPost.historyTitle" style="max-height: 420px; overflow-y: auto; display: flex; flex-direction: column; gap: 10px;"></div>
+        <div class="actions" style="margin-top: 15px;">
+          <button type="button" id="btn-close-edit-history" data-i18n="app.close">Fechar</button>
+        </div>
+      </dialog>
+
       <!-- Confirm Discard Modal -->
       <dialog id="confirm-discard-modal" role="alertdialog" aria-modal="true" aria-labelledby="confirm-discard-title" aria-describedby="confirm-discard-desc" style="max-width: 400px; padding: 20px; border-radius: 8px;">
         <h2 id="confirm-discard-title" data-i18n="compose.confirmDiscardTitle" style="margin-top: 0;">Descartar publicação?</h2>
@@ -267,7 +324,7 @@
               <label><input type="checkbox" class="edit-self-label" value="nudity" /> <span data-i18n="modals.labelNudity">Nudez artística ou não sexual</span></label>
               <label><input type="checkbox" class="edit-self-label" value="porn" /> <span data-i18n="modals.labelPorn">Pornografia / Conteúdo adulto explícito</span></label>
               <label><input type="checkbox" class="edit-self-label" value="graphic-media" /> <span data-i18n="modals.labelGraphic">Violência ou mídia gráfica forte</span></label>
-              <label><input type="checkbox" class="edit-self-label" value="bot" /> <span data-i18n="sec2.labelBotAccount">Conta automatizada / Bot (🤖)</span></label>
+              <label><input type="checkbox" class="edit-self-label" value="bot" /> <span data-i18n="sec2.labelBotAccount">Conta automatizada / Bot</span></label>
               <label><input type="checkbox" class="edit-self-label" value="!no-unauthenticated" /> <span data-i18n="sec2.labelNoUnauthenticated">Ocultar perfil e posts de usuários sem login</span></label>
             </div>
           </fieldset>
@@ -817,7 +874,7 @@
                     <button type="button" class="btn-self-label" data-label="sexually-suggestive" data-i18n="settings.slSexual">Conteúdo Sexualmente Sugestivo</button>
                     <button type="button" class="btn-self-label" data-label="nudity" data-i18n="settings.slNudity">Nudez</button>
                     <button type="button" class="btn-self-label" data-label="graphic-media" data-i18n="settings.slGraphic">Mídia Chocante/Violenta</button>
-                    <button type="button" class="btn-self-label" data-label="bot" data-i18n="sec2.labelBotAccount">Conta automatizada / Bot (🤖)</button>
+                    <button type="button" class="btn-self-label" data-label="bot" data-i18n="sec2.labelBotAccount">Conta automatizada / Bot</button>
                     <button type="button" class="btn-self-label" data-label="!no-unauthenticated" data-i18n="sec2.labelNoUnauthenticated">Ocultar perfil e posts de usuários sem login</button>
                   </div>
                 </div>
@@ -1227,7 +1284,6 @@
               <tr><td><kbd>K</kbd></td><td data-i18n="help.tPrevPost">Voltar foco para o post anterior (para cima)</td></tr>
               <tr><td><kbd>.</kbd> (Ponto)</td><td data-i18n="help.tTopPost">Voltar o foco para o primeiro post no topo da lista</td></tr>
               <tr><td><kbd>P</kbd></td><td data-i18n="help.tAuthorProfile">Abrir perfil do autor do post focado (ou abrir seletor de perfis citados)</td></tr>
-              <tr><td><kbd>Shift</kbd> + <kbd>E</kbd></td><td data-i18n="help.tCollapse">Recolher postagens expandidas e recarregar a lista atual</td></tr>
               <tr><td><kbd>A</kbd></td><td data-i18n="help.tOpenLink">Abrir link externo ou o primeiro link encontrado no texto do post focado</td></tr>
             </table>
           </div>
@@ -1236,6 +1292,7 @@
             <h3 data-i18n="help.sec4Title">Interação com Publicações (Post focado)</h3>
             <table class="shortcuts-table">
               <tr><td><kbd>N</kbd></td><td data-i18n="help.tNewPost">Criar nova publicação (abrir modal de composição de post)</td></tr>
+              <tr><td><kbd>Shift</kbd> + <kbd>E</kbd></td><td data-i18n="help.tEditPost">Editar a publicação focada (apenas suas próprias postagens, em até 5 minutos)</td></tr>
               <tr><td><kbd>X</kbd></td><td data-i18n="help.tDeletePost">Excluir a publicação focada (apenas para suas próprias postagens)</td></tr>
               <tr><td><kbd>L</kbd></td><td data-i18n="help.tLikePost">Curtir ou descurtir o post focado</td></tr>
               <tr><td><kbd>T</kbd></td><td data-i18n="help.tRepostPost">Repostar ou desfazer Repost do post focado</td></tr>

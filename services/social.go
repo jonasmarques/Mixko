@@ -904,6 +904,7 @@ func (s *SocialService) GetProfile(actor string) (*ProfileDTO, error) {
 			Description:                        desc,
 			Pronouns:                           pronouns,
 			Avatar:                             safeString(res.Avatar),
+			CreatedAt:                          safeString(res.CreatedAt),
 			Website:                            website,
 			Links:                              links,
 			Followers:                          followers,

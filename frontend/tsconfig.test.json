@@ -22,6 +22,8 @@
   "include": [
     "src/utils/helpers.ts",
     "src/utils/helpers.test.ts",
+    "src/utils/edit_post_helpers.ts",
+    "src/utils/edit_post_helpers.test.ts",
     "src/utils/pagination.ts",
     "src/utils/pagination.test.ts",
     "src/config/state.ts",

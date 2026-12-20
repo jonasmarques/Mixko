@@ -8,6 +8,7 @@ export const state = {
     // The DID is the stable identity; display names and handles are not
     // trustworthy for ownership checks.
     loggedInDid: "",
+    loggedInCreatedAt: "",
     loggedInTrustedVerifier: false,
     loggedInPinnedPostUri: "",
     currentHandle: "",

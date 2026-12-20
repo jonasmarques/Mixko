@@ -23,6 +23,15 @@ const (
 	// ErrCodeReplyGateFailed means the post was published but its reply or
 	// quote restriction could not be saved.
 	ErrCodeReplyGateFailed = ErrCodePrefix + "replyGateFailed"
+
+	ErrCodeEditNotAuthor     = ErrCodePrefix + "editNotAuthor"
+	ErrCodeEditAlreadyEdited = ErrCodePrefix + "editAlreadyEdited"
+	ErrCodeEditWindowExpired = ErrCodePrefix + "editWindowExpired"
+	ErrCodeEditPostChanged   = ErrCodePrefix + "editPostChanged"
+	ErrCodeEditNotConfirmed  = ErrCodePrefix + "editNotConfirmed"
+	ErrCodeEditEmptyPost     = ErrCodePrefix + "editEmptyPost"
+	ErrCodeEditNoChanges     = ErrCodePrefix + "editNoChanges"
+	ErrCodeEditTooLong       = ErrCodePrefix + "editTooLong"
 )
 
 // codedError builds an error whose message is a translation code.

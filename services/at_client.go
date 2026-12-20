@@ -1,9 +1,12 @@
 package services
 
 import (
+	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"net"
 	"net/http"
 	"strings"
@@ -35,8 +38,101 @@ var sharedTransport = &http.Transport{
 	ExpectContinueTimeout: 1 * time.Second,
 }
 
+const maxSniffBodyBytes = 16 << 20
+
+var editedAtMarker = []byte(`"editedAt"`)
+
+type editedAtSniffTransport struct {
+	base http.RoundTripper
+}
+
+func shouldSniffEditedAt(req *http.Request, resp *http.Response) bool {
+	if req == nil || resp == nil || resp.Body == nil || resp.StatusCode != http.StatusOK {
+		return false
+	}
+	if req.Method != http.MethodGet {
+		return false
+	}
+	if resp.ContentLength > maxSniffBodyBytes {
+		return false
+	}
+	ct := strings.ToLower(resp.Header.Get("Content-Type"))
+	if !strings.Contains(ct, "application/json") {
+		return false
+	}
+	p := req.URL.Path
+	return strings.HasPrefix(p, "/xrpc/app.bsky.feed.") ||
+		strings.HasPrefix(p, "/xrpc/app.bsky.bookmark.") ||
+		strings.HasPrefix(p, "/xrpc/app.bsky.notification.") ||
+		strings.HasPrefix(p, "/xrpc/app.bsky.unspecced.")
+}
+
+func sniffEditedAtFromJSON(body []byte) {
+	if !bytes.Contains(body, editedAtMarker) {
+		return
+	}
+	var root interface{}
+	if err := json.Unmarshal(body, &root); err != nil {
+		return
+	}
+	var walk func(v interface{})
+	walk = func(v interface{}) {
+		switch node := v.(type) {
+		case map[string]interface{}:
+			if editedAt, ok := node["editedAt"].(string); ok && editedAt != "" {
+				uri, _ := node["uri"].(string)
+				cid, _ := node["cid"].(string)
+				if uri != "" && cid != "" {
+					CachePostEditedAt(uri, cid, editedAt)
+				}
+			}
+			for _, child := range node {
+				walk(child)
+			}
+		case []interface{}:
+			for _, elem := range node {
+				walk(elem)
+			}
+		}
+	}
+	walk(root)
+}
+
+type readCloserWrap struct {
+	io.Reader
+	io.Closer
+}
+
+func (t *editedAtSniffTransport) RoundTrip(req *http.Request) (*http.Response, error) {
+	resp, err := t.base.RoundTrip(req)
+	if err != nil || !shouldSniffEditedAt(req, resp) {
+		return resp, err
+	}
+	origBody := resp.Body
+	body, readErr := io.ReadAll(io.LimitReader(origBody, maxSniffBodyBytes+1))
+	if readErr != nil {
+		if closeErr := origBody.Close(); closeErr != nil {
+			return nil, fmt.Errorf("%w (close failed: %v)", readErr, closeErr)
+		}
+		return nil, readErr
+	}
+	if len(body) <= maxSniffBodyBytes {
+		sniffEditedAtFromJSON(body)
+		if closeErr := origBody.Close(); closeErr != nil {
+			return nil, closeErr
+		}
+		resp.Body = io.NopCloser(bytes.NewReader(body))
+	} else {
+		resp.Body = readCloserWrap{
+			Reader: io.MultiReader(bytes.NewReader(body), origBody),
+			Closer: origBody,
+		}
+	}
+	return resp, nil
+}
+
 var sharedHTTPClient = &http.Client{
-	Transport: sharedTransport,
+	Transport: &editedAtSniffTransport{base: sharedTransport},
 }
 
 var sharedShortTimeoutHTTPClient = &http.Client{

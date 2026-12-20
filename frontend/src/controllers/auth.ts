@@ -21,6 +21,7 @@ export async function captureIdentity(): Promise<void> {
     try {
         const profile = await window.go.services.SocialService.GetProfile(state.loggedInHandle);
         if (profile?.did) state.loggedInDid = profile.did;
+        state.loggedInCreatedAt = profile?.createdAt || "";
         state.loggedInTrustedVerifier = Boolean(profile?.trustedVerifier);
         if (profile?.handle) {
             state.loggedInHandle = profile.handle;

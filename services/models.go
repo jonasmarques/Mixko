@@ -14,6 +14,43 @@ var globalHandleToDIDCache sync.Map
 var globalAuthorCache sync.Map
 var globalPDSCache sync.Map
 
+var (
+	postEditedAtMu    sync.RWMutex
+	postEditedAtCache = make(map[string]string)
+)
+
+const maxPostEditedAtCacheEntries = 4096
+
+func postEditedAtKey(uri, cid string) string {
+	return uri + "|" + cid
+}
+
+func CachePostEditedAt(uri, cid, editedAt string) {
+	uri = strings.TrimSpace(uri)
+	cid = strings.TrimSpace(cid)
+	editedAt = strings.TrimSpace(editedAt)
+	if uri == "" || cid == "" || editedAt == "" {
+		return
+	}
+	key := postEditedAtKey(uri, cid)
+	postEditedAtMu.Lock()
+	if len(postEditedAtCache) >= maxPostEditedAtCacheEntries {
+		postEditedAtCache = make(map[string]string, maxPostEditedAtCacheEntries/2)
+	}
+	postEditedAtCache[key] = editedAt
+	postEditedAtMu.Unlock()
+}
+
+func GetPostEditedAt(uri, cid string) string {
+	if uri == "" || cid == "" {
+		return ""
+	}
+	postEditedAtMu.RLock()
+	val := postEditedAtCache[postEditedAtKey(uri, cid)]
+	postEditedAtMu.RUnlock()
+	return val
+}
+
 func normalizePDSHost(host string) string {
 	host = strings.TrimSpace(host)
 	if host == "" {
@@ -118,6 +155,8 @@ type PostDTO struct {
 	AuthorIsBot       bool              `json:"authorIsBot,omitempty"`
 	Text              string            `json:"text"`
 	CreatedAt         string            `json:"createdAt"`
+	EditedAt          string            `json:"editedAt,omitempty"`
+	Langs             []string          `json:"langs,omitempty"`
 	ReplyCount        int64             `json:"replyCount"`
 	RepostCount       int64             `json:"repostCount"`
 	LikeCount         int64             `json:"likeCount"`
@@ -338,6 +377,7 @@ type ProfileDTO struct {
 	Description                string                   `json:"description"`
 	Pronouns                   string                   `json:"pronouns,omitempty"`
 	Avatar                     string                   `json:"avatar"`
+	CreatedAt                  string                   `json:"createdAt,omitempty"`
 	Website                    string                   `json:"website,omitempty"`
 	Links                      []ProfileLinkDTO         `json:"links,omitempty"`
 	Followers                  int64                    `json:"followersCount"`
@@ -1270,4 +1310,49 @@ type PDSMigrationResultDTO struct {
 	PLCSubmitted      bool   `json:"plcSubmitted"`
 	TargetActivated   bool   `json:"targetActivated"`
 	SourceDeactivated bool   `json:"sourceDeactivated"`
+}
+
+type EditableImageDTO struct {
+	Alt    string `json:"alt"`
+	Thumb  string `json:"thumb"`
+	Width  int64  `json:"width,omitempty"`
+	Height int64  `json:"height,omitempty"`
+}
+
+type EditablePostDTO struct {
+	URI              string             `json:"uri"`
+	CID              string             `json:"cid"`
+	Text             string             `json:"text"`
+	Langs            []string           `json:"langs"`
+	Images           []EditableImageDTO `json:"images"`
+	SelfLabels       []string           `json:"selfLabels"`
+	CanAddSelfLabels bool               `json:"canAddSelfLabels"`
+	HasEmbed         bool               `json:"hasEmbed"`
+	IndexedAt        string             `json:"indexedAt"`
+	EditedAt         string             `json:"editedAt,omitempty"`
+}
+
+type EditPostInputDTO struct {
+	URI             string   `json:"uri"`
+	OriginalCID     string   `json:"originalCid"`
+	Text            string   `json:"text"`
+	TextChanged     bool     `json:"textChanged"`
+	Langs           []string `json:"langs"`
+	ImageAlts       []string `json:"imageAlts"`
+	AddedSelfLabels []string `json:"addedSelfLabels"`
+}
+
+type EditPostResultDTO struct {
+	URI       string   `json:"uri"`
+	CID       string   `json:"cid"`
+	Text      string   `json:"text"`
+	EditedAt  string   `json:"editedAt"`
+	Langs     []string `json:"langs,omitempty"`
+	ImageAlts []string `json:"imageAlts,omitempty"`
+	Labels    []string `json:"labels,omitempty"`
+}
+
+type PostVersionsDTO struct {
+	URI      string     `json:"uri"`
+	Versions []*PostDTO `json:"versions"`
 }

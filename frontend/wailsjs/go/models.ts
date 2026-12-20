@@ -957,6 +957,120 @@ export namespace services {
 	
 	
 	
+	export class EditPostInputDTO {
+	    uri: string;
+	    originalCid: string;
+	    text: string;
+	    textChanged: boolean;
+	    langs: string[];
+	    imageAlts: string[];
+	    addedSelfLabels: string[];
+	
+	    static createFrom(source: any = {}) {
+	        return new EditPostInputDTO(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.uri = source["uri"];
+	        this.originalCid = source["originalCid"];
+	        this.text = source["text"];
+	        this.textChanged = source["textChanged"];
+	        this.langs = source["langs"];
+	        this.imageAlts = source["imageAlts"];
+	        this.addedSelfLabels = source["addedSelfLabels"];
+	    }
+	}
+	export class EditPostResultDTO {
+	    uri: string;
+	    cid: string;
+	    text: string;
+	    editedAt: string;
+	    langs?: string[];
+	    imageAlts?: string[];
+	    labels?: string[];
+	
+	    static createFrom(source: any = {}) {
+	        return new EditPostResultDTO(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.uri = source["uri"];
+	        this.cid = source["cid"];
+	        this.text = source["text"];
+	        this.editedAt = source["editedAt"];
+	        this.langs = source["langs"];
+	        this.imageAlts = source["imageAlts"];
+	        this.labels = source["labels"];
+	    }
+	}
+	export class EditableImageDTO {
+	    alt: string;
+	    thumb: string;
+	    width?: number;
+	    height?: number;
+	
+	    static createFrom(source: any = {}) {
+	        return new EditableImageDTO(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.alt = source["alt"];
+	        this.thumb = source["thumb"];
+	        this.width = source["width"];
+	        this.height = source["height"];
+	    }
+	}
+	export class EditablePostDTO {
+	    uri: string;
+	    cid: string;
+	    text: string;
+	    langs: string[];
+	    images: EditableImageDTO[];
+	    selfLabels: string[];
+	    canAddSelfLabels: boolean;
+	    hasEmbed: boolean;
+	    indexedAt: string;
+	    editedAt?: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new EditablePostDTO(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.uri = source["uri"];
+	        this.cid = source["cid"];
+	        this.text = source["text"];
+	        this.langs = source["langs"];
+	        this.images = this.convertValues(source["images"], EditableImageDTO);
+	        this.selfLabels = source["selfLabels"];
+	        this.canAddSelfLabels = source["canAddSelfLabels"];
+	        this.hasEmbed = source["hasEmbed"];
+	        this.indexedAt = source["indexedAt"];
+	        this.editedAt = source["editedAt"];
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
 	export class ExternalEmbedDTO {
 	    uri: string;
 	    title: string;
@@ -1062,6 +1176,8 @@ export namespace services {
 	    authorIsBot?: boolean;
 	    text: string;
 	    createdAt: string;
+	    editedAt?: string;
+	    langs?: string[];
 	    replyCount: number;
 	    repostCount: number;
 	    likeCount: number;
@@ -1114,6 +1230,8 @@ export namespace services {
 	        this.authorIsBot = source["authorIsBot"];
 	        this.text = source["text"];
 	        this.createdAt = source["createdAt"];
+	        this.editedAt = source["editedAt"];
+	        this.langs = source["langs"];
 	        this.replyCount = source["replyCount"];
 	        this.repostCount = source["repostCount"];
 	        this.likeCount = source["likeCount"];
@@ -2004,6 +2122,38 @@ export namespace services {
 	        this.ThreadRootURI = source["ThreadRootURI"];
 	    }
 	}
+	export class PostVersionsDTO {
+	    uri: string;
+	    versions: PostDTO[];
+	
+	    static createFrom(source: any = {}) {
+	        return new PostVersionsDTO(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.uri = source["uri"];
+	        this.versions = this.convertValues(source["versions"], PostDTO);
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
 	export class PreferencesDTO {
 	    adultContentEnabled: boolean;
 	    contentFilters: ContentFilterDTO[];
@@ -2101,6 +2251,7 @@ export namespace services {
 	    description: string;
 	    pronouns?: string;
 	    avatar: string;
+	    createdAt?: string;
 	    website?: string;
 	    links?: ProfileLinkDTO[];
 	    followersCount: number;
@@ -2141,6 +2292,7 @@ export namespace services {
 	        this.description = source["description"];
 	        this.pronouns = source["pronouns"];
 	        this.avatar = source["avatar"];
+	        this.createdAt = source["createdAt"];
 	        this.website = source["website"];
 	        this.links = this.convertValues(source["links"], ProfileLinkDTO);
 	        this.followersCount = source["followersCount"];

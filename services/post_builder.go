@@ -42,6 +42,8 @@ type PostBuilderService struct {
 	videoServiceHost string
 	pollInterval     time.Duration
 	retryDelay       time.Duration
+	editPollInterval time.Duration
+	editMaxAttempts  int
 }
 
 type uploadedVideo struct {

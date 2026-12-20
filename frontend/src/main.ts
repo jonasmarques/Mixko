@@ -5,6 +5,7 @@ import { setupShortcuts } from './controllers/shortcuts';
 import { setupSearch } from './controllers/search';
 import { setupSettings, loadLocalSettings } from './controllers/settings';
 import { setupCompose, openComposeModal } from './controllers/compose';
+import { setupEditPost } from './controllers/edit_post';
 import { setupProfile } from './controllers/profile';
 import { switchTab } from './controllers/tabs';
 import { setupLinkDelegation } from './controllers/link_router';
@@ -49,6 +50,7 @@ async function bootstrapApp() {
     setupSearch();
     setupSettings();
     setupCompose();
+    setupEditPost();
     setupProfile();
     setupLinkDelegation();
 

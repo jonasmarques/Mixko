@@ -2,21 +2,84 @@ import { formatPostDate } from './format';
 import { state } from '../config/state';
 import { i18n } from './i18n';
 
+let windowFocused = true;
+let focusTrackingBound = false;
+let politeAnnounceTimer: number | null = null;
+let assertiveAnnounceTimer: number | null = null;
+
+function clearQueuedAnnouncements(): void {
+  if (typeof window === 'undefined') return;
+  if (politeAnnounceTimer !== null) {
+    window.clearTimeout(politeAnnounceTimer);
+    politeAnnounceTimer = null;
+  }
+  if (assertiveAnnounceTimer !== null) {
+    window.clearTimeout(assertiveAnnounceTimer);
+    assertiveAnnounceTimer = null;
+  }
+}
+
+function ensureWindowFocusTracking(): void {
+  if (focusTrackingBound || typeof window === 'undefined' || typeof document === 'undefined') return;
+  focusTrackingBound = true;
+  windowFocused = document.hasFocus();
+
+  window.addEventListener('blur', () => {
+    windowFocused = false;
+    clearQueuedAnnouncements();
+  });
+
+  window.addEventListener('focus', () => {
+    windowFocused = true;
+  });
+
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) {
+      clearQueuedAnnouncements();
+    }
+  });
+}
+
 export function isWindowActive(): boolean {
   if (typeof document === 'undefined') return false;
-  return !document.hidden && document.hasFocus();
+  ensureWindowFocusTracking();
+  return windowFocused && !document.hidden && document.hasFocus();
 }
 
 export function announcePolite(message: string) {
   if (!isWindowActive()) return;
-  const politeAnnouncer = document.getElementById('a11y-announcer') as HTMLDivElement | null;
-  if (politeAnnouncer) politeAnnouncer.textContent = message;
+  if (typeof window === 'undefined') {
+    const politeAnnouncer = document.getElementById('a11y-announcer') as HTMLDivElement | null;
+    if (politeAnnouncer) politeAnnouncer.textContent = message;
+    return;
+  }
+  if (politeAnnounceTimer !== null) {
+    window.clearTimeout(politeAnnounceTimer);
+  }
+  politeAnnounceTimer = window.setTimeout(() => {
+    politeAnnounceTimer = null;
+    if (!isWindowActive()) return;
+    const politeAnnouncer = document.getElementById('a11y-announcer') as HTMLDivElement | null;
+    if (politeAnnouncer) politeAnnouncer.textContent = message;
+  }, 16);
 }
 
 export function announceAssertive(message: string) {
   if (!isWindowActive()) return;
-  const assertiveAnnouncer = document.getElementById('a11y-assertive') as HTMLDivElement | null;
-  if (assertiveAnnouncer) assertiveAnnouncer.textContent = message;
+  if (typeof window === 'undefined') {
+    const assertiveAnnouncer = document.getElementById('a11y-assertive') as HTMLDivElement | null;
+    if (assertiveAnnouncer) assertiveAnnouncer.textContent = message;
+    return;
+  }
+  if (assertiveAnnounceTimer !== null) {
+    window.clearTimeout(assertiveAnnounceTimer);
+  }
+  assertiveAnnounceTimer = window.setTimeout(() => {
+    assertiveAnnounceTimer = null;
+    if (!isWindowActive()) return;
+    const assertiveAnnouncer = document.getElementById('a11y-assertive') as HTMLDivElement | null;
+    if (assertiveAnnouncer) assertiveAnnouncer.textContent = message;
+  }, 16);
 }
 
 export function formatAuthor(displayName: string, handle: string): string {
@@ -125,9 +188,10 @@ export function getPostAccessibleLabel(article: HTMLElement): string {
             linkText = ` ` + i18n.t('a11y.linkUrl', { url: urlMatch[0] });
         }
     }
-    let prefix = `${author}${dateFormatted ? `, ${dateFormatted}` : ""}: `;
+    const editedSuffix = article.dataset.editedAt ? `, ${i18n.t('editPost.editedBadge')}` : "";
+    let prefix = `${author}${dateFormatted ? `, ${dateFormatted}` : ""}${editedSuffix}: `;
     if (article.dataset.notifReason) {
-        prefix = `${author}${dateFormatted ? `, ${dateFormatted}` : ""}: `;
+        prefix = `${author}${dateFormatted ? `, ${dateFormatted}` : ""}${editedSuffix}: `;
     }
     if (article.dataset.mutedWord && article.dataset.mutedShown !== "true") {
         return `${repostText}${replyContext}${prefix}${i18n.t('post.mutedWarning', { word: article.dataset.mutedWord })}`;

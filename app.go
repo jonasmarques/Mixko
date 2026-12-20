@@ -87,6 +87,8 @@ func (a *App) startup(ctx context.Context) {
 		return
 	}
 
+	installWindowStabilityGuard(ctx)
+
 	// Bind every outgoing request to the application lifetime so in-flight
 	// calls are cancelled on shutdown.
 	a.atClient.SetAppContext(ctx)

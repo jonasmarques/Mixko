@@ -11,7 +11,8 @@ import { loadTimeline } from './timeline';
 import { loadProfile } from './profile';
 import { loadChat, openChatConvo } from './chat';
 import { openComposeModal } from './compose';
-import { createPostArticle } from '../components/post';
+import { tryEditFocusedPost } from './edit_post';
+import { createPostArticle, playPostVideo } from '../components/post';
 import { loadNotifications } from './notifications';
 import { loadSavedPosts } from './saved';
 import { loadMoreSearch } from './search';
@@ -505,6 +506,15 @@ export function setupShortcuts() {
             if (composeForm) composeForm.requestSubmit();
             return;
         }
+
+        const editPostModal = document.getElementById('edit-post-modal') as HTMLDialogElement | null;
+        if (e.ctrlKey && e.key === 'Enter' && editPostModal?.open) {
+            e.preventDefault();
+            if (e.repeat) return;
+            const editPostForm = document.getElementById('edit-post-form') as HTMLFormElement | null;
+            if (editPostForm) editPostForm.requestSubmit();
+            return;
+        }
         
         if (e.key === 'Escape' && state.activeConvoId && state.currentTab === 'chat') {
             e.preventDefault();
@@ -522,6 +532,9 @@ export function setupShortcuts() {
         }
 
         if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return;
+        if (editPostModal?.open) return;
+        const editHistoryModal = document.getElementById('edit-history-modal') as HTMLDialogElement | null;
+        if (editHistoryModal?.open) return;
 
         if (e.repeat) {
             const lower = e.key.toLowerCase();
@@ -960,6 +973,14 @@ export function setupShortcuts() {
             return;
         }
 
+        if (!e.ctrlKey && !e.altKey && e.shiftKey && e.key.toLowerCase() === 'e') {
+            if (state.currentTab === 'chat' || state.currentTab === 'settings') return;
+            e.preventDefault();
+            const focusedPost = state.focusedPostIndex >= 0 ? state.currentPosts[state.focusedPostIndex] : null;
+            void tryEditFocusedPost(focusedPost);
+            return;
+        }
+
         
         switch(e.key.toLowerCase()) {
             case 'j':
@@ -1113,12 +1134,8 @@ export function setupShortcuts() {
             }
             break;
             case 'e':
+            if (e.shiftKey || e.ctrlKey || e.altKey) break;
             e.preventDefault();
-            if (e.shiftKey) {
-                announcePolite(i18n.t('shortcuts.collapsingThreads'));
-                reloadCurrentTab();
-                break;
-            }
             if (state.focusedPostIndex >= 0 && state.currentPosts[state.focusedPostIndex]) {
                 const p = state.currentPosts[state.focusedPostIndex];
                 if (state.currentTab === 'chat') {
@@ -1176,7 +1193,7 @@ export function setupShortcuts() {
                             announcePolite(i18n.t('shortcuts.mediaPaused'));
                         } else {
                             vids.forEach(v => {
-                                v.play().catch(() => {});
+                                playPostVideo(v);
                             });
                             let altMsg = "";
                             const isMainGif = p.dataset.videoIsGif === 'true';

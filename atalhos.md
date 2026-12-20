@@ -46,7 +46,6 @@ O **Mixko** foi projetado com foco total em acessibilidade e produtividade por m
 | `K` | Voltar foco para o post/item anterior (para cima) |
 | `.` (Ponto) | Voltar o foco para o primeiro post no topo da lista |
 | `P` | Abrir perfil do autor do post em foco (ou abrir seletor de perfis citados) |
-| `Shift` + `E` | Recolher postagens expandidas e recarregar a lista atual |
 | `A` | Abrir link externo ou o primeiro link encontrado no texto do post em foco no navegador |
 
 ---
@@ -56,6 +55,7 @@ O **Mixko** foi projetado com foco total em acessibilidade e produtividade por m
 | Atalho | Ação |
 | :--- | :--- |
 | `N` | Criar nova publicação (abrir modal de composição de post) |
+| `Shift` + `E` | Editar a publicação focada (apenas para suas próprias postagens, em até 5 minutos) |
 | `X` | Excluir a publicação focada (apenas para suas próprias postagens) |
 | `L` | Curtir ou descurtir o post em foco |
 | `T` | Repostar ou desfazer Repost do post em foco |

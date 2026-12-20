@@ -20,6 +20,9 @@ import type {
   CreatePostInputDTO,
   DraftInputDTO,
   DraftListDTO,
+  EditablePostDTO,
+  EditPostInputDTO,
+  EditPostResultDTO,
   ExternalEmbedDTO,
   FeedDTO,
   FeedGeneratorDTO,
@@ -41,6 +44,7 @@ import type {
   PDSMigrationStatusDTO,
   PostDTO,
   PostRefDTO,
+  PostVersionsDTO,
   PreferencesDTO,
   ProfileDTO,
   ProfileLinkDTO,
@@ -126,6 +130,7 @@ declare global {
           GetLikes(uri: string, cid: string, cursor: string): Promise<ProfileListDTO>;
           GetActorLikes(actor: string, cursor: string, limit: number): Promise<FeedDTO>;
           GetPosts(uris: string[]): Promise<FeedDTO>;
+          GetPostVersions(uri: string): Promise<PostVersionsDTO>;
           GetTrends(limit: number): Promise<TrendListDTO>;
           GetTrendingTopics(limit: number): Promise<TrendingTopicsDTO>;
           GetBookmarks(cursor: string, limit: number): Promise<FeedDTO>;
@@ -138,6 +143,8 @@ declare global {
           Repost(uri: string, cid: string): Promise<string>;
           QuotePost(text: string, quoteUri: string, quoteCid: string, images: string[], alts: string[], videoPath: string, videoAlt: string, language: string, threadgate: string, gifUrl: string, videoWidth: number, videoHeight: number, listUris: string[], selfLabels: string[], captionPath: string, captionLang: string): Promise<PostRefDTO>;
           DeletePost(uri: string): Promise<void>;
+          GetEditablePost(uri: string): Promise<EditablePostDTO>;
+          EditPost(input: EditPostInputDTO): Promise<EditPostResultDTO>;
           DeleteRepost(repostUri: string): Promise<void>;
           HideReply(postUri: string, replyUri: string): Promise<void>;
           UnhideReply(postUri: string, replyUri: string): Promise<void>;

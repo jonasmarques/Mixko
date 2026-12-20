@@ -26,6 +26,8 @@ export function GetPostThreadOtherV2(arg1:string):Promise<services.FeedDTO>;
 
 export function GetPostThreadSorted(arg1:string,arg2:number,arg3:string,arg4:number):Promise<services.FeedDTO>;
 
+export function GetPostVersions(arg1:string):Promise<services.PostVersionsDTO>;
+
 export function GetPosts(arg1:Array<string>):Promise<services.FeedDTO>;
 
 export function GetQuotes(arg1:string,arg2:string,arg3:string):Promise<services.FeedDTO>;

@@ -107,6 +107,31 @@ func safeString(s *string) string {
 	return *s
 }
 
+func extractLangsFromRecord(recVal interface{}) []string {
+	if recVal == nil {
+		return nil
+	}
+	if fp, ok := recVal.(*bsky.FeedPost); ok {
+		if fp == nil || len(fp.Langs) == 0 {
+			return nil
+		}
+		out := make([]string, len(fp.Langs))
+		copy(out, fp.Langs)
+		return out
+	}
+	raw, err := json.Marshal(recVal)
+	if err != nil {
+		return nil
+	}
+	var parsed struct {
+		Langs []string `json:"langs"`
+	}
+	if json.Unmarshal(raw, &parsed) != nil || len(parsed.Langs) == 0 {
+		return nil
+	}
+	return parsed.Langs
+}
+
 func extractSelfLabelsFromRecord(recVal interface{}) []string {
 	if recVal == nil {
 		return nil
@@ -589,6 +614,8 @@ func parsePostViewWithRecord(post *bsky.FeedDefs_PostView, recOverride interface
 				AuthorIsBot:    qIsBot,
 				Text:           ParseFeedPost(quoteRecVal),
 				CreatedAt:      rv.IndexedAt,
+				EditedAt:       GetPostEditedAt(rv.Uri, rv.Cid),
+				Langs:          extractLangsFromRecord(quoteRecVal),
 			}
 			if rv.QuoteCount != nil {
 				quotePost.QuoteCount = *rv.QuoteCount
@@ -919,6 +946,8 @@ func parsePostViewWithRecord(post *bsky.FeedDefs_PostView, recOverride interface
 		AuthorIsBot:       authorIsBot,
 		Text:              ParseFeedPost(recVal),
 		CreatedAt:         post.IndexedAt,
+		EditedAt:          GetPostEditedAt(post.Uri, post.Cid),
+		Langs:             extractLangsFromRecord(recVal),
 		ReplyCount:        replyCount,
 		RepostCount:       repostCount,
 		LikeCount:         likeCount,
@@ -2173,6 +2202,47 @@ func (s *FeedService) GetPostThreadOtherV2(uri string) (*FeedDTO, error) {
 			pv := item.Value.UnspeccedDefs_ThreadItemPost.Post
 			if dto := ParsePostView(pv); dto != nil {
 				out.Posts = append(out.Posts, dto)
+			}
+		}
+		return nil
+	})
+	return out, err
+}
+
+func (s *FeedService) GetPostVersions(uri string) (*PostVersionsDTO, error) {
+	ctx, cancel := s.clientMgr.NewContext()
+	defer cancel()
+	out := &PostVersionsDTO{
+		URI:      uri,
+		Versions: []*PostDTO{},
+	}
+	err := s.clientMgr.WithClient(ctx, func(c *xrpc.Client) error {
+		var rawResp struct {
+			URI      string            `json:"uri"`
+			Versions []json.RawMessage `json:"versions"`
+		}
+		params := map[string]interface{}{"uri": uri}
+		if err := c.Do(ctx, xrpc.Query, "", "app.bsky.feed.getPostVersions", params, nil, &rawResp); err != nil {
+			return err
+		}
+		if rawResp.URI != "" {
+			out.URI = rawResp.URI
+		}
+		for _, rawVer := range rawResp.Versions {
+			var pv bsky.FeedDefs_PostView
+			if err := json.Unmarshal(rawVer, &pv); err != nil {
+				continue
+			}
+			var meta struct {
+				EditedAt string `json:"editedAt"`
+			}
+			if metaErr := json.Unmarshal(rawVer, &meta); metaErr == nil && meta.EditedAt != "" && pv.Uri != "" && pv.Cid != "" {
+				CachePostEditedAt(pv.Uri, pv.Cid, meta.EditedAt)
+			}
+			dto := ParsePostView(&pv)
+			if dto != nil {
+				dto.EditedAt = meta.EditedAt
+				out.Versions = append(out.Versions, dto)
 			}
 		}
 		return nil

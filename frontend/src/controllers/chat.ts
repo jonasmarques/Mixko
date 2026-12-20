@@ -353,7 +353,7 @@ export async function openChatConvo(convoId: string, members?: string, silent = 
 
       <div id="chat-selected-gif-container" class="hidden" style="margin-top: 10px; border: 1px solid #ccc; padding: 10px; border-radius: 4px; position: relative; max-width: 300px;">
         <button type="button" id="btn-chat-remove-gif" style="position: absolute; top: 5px; right: 5px; background: #d32f2f; color: #fff; border: none; border-radius: 3px; padding: 2px 6px; cursor: pointer;">X</button>
-        <video id="chat-selected-gif-preview" autoplay loop muted playsinline style="max-width: 100%; max-height: 150px; border-radius: 4px; display: block; margin: 0 auto;"></video>
+        <video id="chat-selected-gif-preview" aria-hidden="true" tabindex="-1" disablePictureInPicture disableRemotePlayback autoplay loop muted playsinline style="max-width: 100%; max-height: 150px; border-radius: 4px; display: block; margin: 0 auto;"></video>
       </div>
 
       <form id="chat-send-form" style="margin-top: 1rem; display: flex; gap: 8px;">
@@ -376,7 +376,7 @@ export async function openChatConvo(convoId: string, members?: string, silent = 
     const setReplyingTo = (msgId: string, sender: string, text: string) => {
       replyingToMessageId = msgId;
       if (replyContainer && replySenderEl && replyTextEl) {
-        replySenderEl.textContent = `↩ ${sender}`;
+        replySenderEl.textContent = `${i18n.t('chat.replyingTo')} ${sender}`;
         replyTextEl.textContent = text;
         replyContainer.classList.remove('hidden');
       }
@@ -719,7 +719,7 @@ function buildChatMessageElement(convoId: string, msg: ChatMessageDTO): HTMLElem
   let inlineVideo = "";
   const klipyRegex = /(https?:\/\/[^\s]+?klipy[^\s]+?\.mp4|(?:https?:\/\/[^\s]+\.mp4))/g;
   rawText = rawText.replace(klipyRegex, (match: string) => {
-      inlineVideo += `<video class="chat-inline-gif" data-inline-src="${escUrl(match)}" loop muted playsinline preload="none" style="max-width: 100%; max-height: 250px; border-radius: 8px; margin-top: 8px; display: block;"></video>`;
+      inlineVideo += `<video class="chat-inline-gif" aria-hidden="true" tabindex="-1" disablePictureInPicture disableRemotePlayback data-inline-src="${escUrl(match)}" loop muted playsinline preload="none" style="max-width: 100%; max-height: 250px; border-radius: 8px; margin-top: 8px; display: block;"></video>`;
       return "";
   }).trim();
 
@@ -736,7 +736,7 @@ function buildChatMessageElement(convoId: string, msg: ChatMessageDTO): HTMLElem
   let embedInfo = targetEmbedUri ? `<div id="${esc(embedContainerId)}" style="border: 1px solid var(--border-color, #38444d); padding: 10px; border-radius: 5px; margin-top: 10px; font-size: 0.9em;">${i18n.t('chat.loadingAttachedPost')}</div>` : "";
   if (msg.joinLinkCode) {
     embedInfo += `<div style="border: 1px solid var(--border-color, #38444d); padding: 10px; border-radius: 5px; margin-top: 8px; display:flex; justify-content:space-between; align-items:center; gap:8px;">
-      <span>👥 <strong>${esc(msg.joinLinkGroupName || msg.joinLinkCode)}</strong></span>
+      <span><strong>${esc(msg.joinLinkGroupName || msg.joinLinkCode)}</strong></span>
       <button type="button" class="btn-inline-join-group" data-code="${esc(msg.joinLinkCode)}" style="padding:4px 10px;">${esc(i18n.t('sec2.joinGroupByLinkBtn'))}</button>
     </div>`;
   }
@@ -768,7 +768,7 @@ function buildChatMessageElement(convoId: string, msg: ChatMessageDTO): HTMLElem
         ? i18n.t('v24.replyDeletedLabel')
         : (msg.replyToBeforeJoin ? i18n.t('v24.replyBeforeJoinLabel') : (msg.replyToMessageText || ""));
       replyInfo = `<div style="border-left: 3px solid var(--brand-color, #1da1f2); padding-left: 10px; margin-bottom: 10px; font-size: 0.9em; opacity: 0.85; background: rgba(29, 161, 242, 0.08); padding: 6px 10px; border-radius: 4px;">
-          <strong>↩ ${replySenderHtml}:</strong> ${msg.replyToDeleted || msg.replyToBeforeJoin ? `<em>${esc(replyBodyText)}</em>` : linkify(replyBodyText)}
+          <strong>${replySenderHtml}:</strong> ${msg.replyToDeleted || msg.replyToBeforeJoin ? `<em>${esc(replyBodyText)}</em>` : linkify(replyBodyText)}
       </div>`;
       accessibleLabel = i18n.t('chat.replyingToAccessible', { msg: replyBodyText, rest: accessibleLabel });
   }
@@ -816,10 +816,10 @@ function buildChatMessageElement(convoId: string, msg: ChatMessageDTO): HTMLElem
       ${embedInfo}
     </div>
     <div class="chat-msg-actions" aria-label="${i18n.t('chat.actionsAria')}">
-      <button type="button" class="btn-reply-msg" data-id="${esc(msg.id)}" data-sender="${esc(senderDisplay)}" data-text="${esc(msg.text || '')}" aria-label="${esc(i18n.t('chat.replyBtnAria', { sender: senderDisplay }))}" title="${i18n.t('chat.replyBtn')}">↩ ${i18n.t('chat.replyBtn')}</button>
-      <button type="button" class="btn-show-reactions" data-msg-id="${esc(msg.id)}" aria-label="${esc(i18n.t('chat.reactBtnAria', { sender: senderDisplay }))}" title="${i18n.t('chat.reactBtn')}">😀 ${i18n.t('chat.reactBtn')}</button>
+      <button type="button" class="btn-reply-msg" data-id="${esc(msg.id)}" data-sender="${esc(senderDisplay)}" data-text="${esc(msg.text || '')}" aria-label="${esc(i18n.t('chat.replyBtnAria', { sender: senderDisplay }))}" title="${i18n.t('chat.replyBtn')}">${i18n.t('chat.replyBtn')}</button>
+      <button type="button" class="btn-show-reactions" data-msg-id="${esc(msg.id)}" aria-label="${esc(i18n.t('chat.reactBtnAria', { sender: senderDisplay }))}" title="${i18n.t('chat.reactBtn')}">${i18n.t('chat.reactBtn')}</button>
       ${emojiPickerHtml}
-      <button type="button" class="btn-delete-msg" data-id="${esc(msg.id)}" aria-label="${esc(i18n.t('chat.deleteMsgAria', { sender: senderDisplay }))}" title="${i18n.t('chat.delete')}">🗑️ ${i18n.t('chat.delete')}</button>
+      <button type="button" class="btn-delete-msg" data-id="${esc(msg.id)}" aria-label="${esc(i18n.t('chat.deleteMsgAria', { sender: senderDisplay }))}" title="${i18n.t('chat.delete')}">${i18n.t('chat.delete')}</button>
       ${!isMe && msg.senderDid ? `<button type="button" class="btn-report-msg" data-id="${esc(msg.id)}" data-sender-did="${esc(msg.senderDid)}" title="${esc(i18n.t('extended.reportMsg'))}">${esc(i18n.t('extended.reportMsg'))}</button>` : ''}
     </div>
     <div class="chat-reactions-container">
@@ -906,7 +906,7 @@ function buildChatMessageElement(convoId: string, msg: ChatMessageDTO): HTMLElem
     } else {
       const input = document.getElementById('chat-input') as HTMLInputElement;
       if (input) {
-        input.value = `↩ @${sender}: `;
+        input.value = `@${sender}: `;
         input.focus();
       }
     }

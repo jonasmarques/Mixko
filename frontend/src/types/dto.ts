@@ -55,6 +55,8 @@ export interface PostDTO {
     authorIsBot?: boolean;
     text: string;
     createdAt: string;
+    editedAt?: string;
+    langs?: string[];
     replyCount: number;
     repostCount: number;
     likeCount: number;
@@ -175,6 +177,7 @@ export interface ProfileDTO {
     description: string;
     pronouns?: string;
     avatar: string;
+    createdAt?: string;
     website?: string;
     links?: ProfileLinkDTO[];
     followersCount: number;
@@ -817,6 +820,51 @@ export interface PDSMigrationResultDTO {
     plcSubmitted: boolean;
     targetActivated: boolean;
     sourceDeactivated: boolean;
+}
+
+export interface EditableImageDTO {
+    alt: string;
+    thumb: string;
+    width?: number;
+    height?: number;
+}
+
+export interface EditablePostDTO {
+    uri: string;
+    cid: string;
+    text: string;
+    langs: string[];
+    images: EditableImageDTO[];
+    selfLabels: string[];
+    canAddSelfLabels: boolean;
+    hasEmbed: boolean;
+    indexedAt: string;
+    editedAt?: string;
+}
+
+export interface EditPostInputDTO {
+    uri: string;
+    originalCid: string;
+    text: string;
+    textChanged: boolean;
+    langs: string[];
+    imageAlts: string[];
+    addedSelfLabels: string[];
+}
+
+export interface EditPostResultDTO {
+    uri: string;
+    cid: string;
+    text: string;
+    editedAt: string;
+    langs?: string[];
+    imageAlts?: string[];
+    labels?: string[];
+}
+
+export interface PostVersionsDTO {
+    uri: string;
+    versions: PostDTO[] | null;
 }
 
 

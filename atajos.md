@@ -46,7 +46,6 @@
 | `K` | Retroceder el enfoque a la publicación/elemento anterior (hacia arriba) |
 | `.` (Punto) | Volver el enfoque a la primera publicación en la parte superior de la lista |
 | `P` | Abrir el perfil del autor de la publicación enfocada (o abrir el selector de perfiles citados) |
-| `Shift` + `E` | Contraer publicaciones expandidas y recargar la lista actual |
 | `A` | Abrir enlace externo o el primer enlace encontrado en el texto de la publicación enfocada en el navegador |
 
 ---
@@ -56,6 +55,7 @@
 | Atajo | Acción |
 | :--- | :--- |
 | `N` | Crear nueva publicación (abrir modal de composición de publicación) |
+| `Shift` + `E` | Editar la publicación enfocada (solo para sus propias publicaciones, dentro de 5 minutos) |
 | `X` | Eliminar la publicación enfocada (solo para sus propias publicaciones) |
 | `L` | Dar me gusta o quitar me gusta a la publicación enfocada |
 | `T` | Republicar o deshacer Republicación de la publicación enfocada |
